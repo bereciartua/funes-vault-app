@@ -105,6 +105,29 @@ struct Rig {
     }
 }
 
+/// A renamed Mac (or one restored from another Mac's backup) shows its new name without pairing again.
+@Suite struct MacNameTests {
+    @Test func followsTheMacAcrossLaunches() async throws {
+        let rig = Rig()
+        try await rig.pair()
+        rig.mac.macName = "Mac Studio"
+        _ = try await rig.client.status(fresh: true)
+        #expect(try await rig.client.record()?.macName == "Mac Studio")
+        let clock = rig.clock
+        let again = CompanionClient(store: rig.store, transport: rig.transport, discovery: FakeDiscovery(result: DiscoveryResult()),
+                                    secureEnclave: false, clock: { clock.now })
+        #expect(try await again.record()?.macName == "Mac Studio")
+    }
+
+    @Test func anEmptyNameKeepsTheSavedOne() async throws {
+        let rig = Rig()
+        try await rig.pair()
+        rig.mac.macName = "  "
+        _ = try await rig.client.status(fresh: true)
+        #expect(try await rig.client.record()?.macName == "Maya's MacBook Pro")
+    }
+}
+
 /// FR-U-05, ADR-0026: the name `status.get` says to call the user by is kept with the pairing.
 @Suite struct CalledNameTests {
     @Test func keptWithThePairingAcrossLaunches() async throws {

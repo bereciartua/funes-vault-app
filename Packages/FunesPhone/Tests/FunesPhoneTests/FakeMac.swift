@@ -30,6 +30,8 @@ final class FakeMac: @unchecked Sendable {
     var allow = true
     /// What `status.get` says to call the user by (ADR-0026).
     var calledName: String?
+    /// The name `status.get` reports; the QR code always says "Maya's MacBook Pro".
+    var macName = "Maya's MacBook Pro"
     private(set) var statusCalls = 0
     private(set) var captureCalls = 0
     private(set) var unpaired: [UUID] = []
@@ -114,7 +116,7 @@ final class FakeMac: @unchecked Sendable {
         switch head.method {
         case .statusGet:
             lock.withLock { statusCalls += 1 }
-            let status = CompanionStatus(macName: "Maya's MacBook Pro", appVersion: "0.2.0", serverTime: now, inboxPending: 2,
+            let status = CompanionStatus(macName: lock.withLock { macName }, appVersion: "0.2.0", serverTime: now, inboxPending: 2,
                                          vaultActive: true, calledName: lock.withLock { calledName })
             reply = try! CompanionResponse(id: head.id, result: status).encoded()
         case .capturesSubmit:

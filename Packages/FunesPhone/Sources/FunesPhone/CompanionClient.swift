@@ -226,20 +226,25 @@ public actor CompanionClient {
     private func probe(_ address: MacAddress, paired: Paired, timeout: TimeInterval) async throws(SendFailure) -> MacConnection {
         let start = ContinuousClock.now
         let status = try await send(StatusGet.self, EmptyParams(), to: address, paired: paired, timeout: timeout)
-        remember(calledName: status.calledName, for: paired)
+        remember(calledName: status.calledName, macName: status.macName, for: paired)
         return MacConnection(address: address, status: status, roundTrip: ContinuousClock.now - start)
     }
 
-    /// Keeps the Mac's latest called name in the pairing record, unless it was forgotten (or
-    /// replaced by a new pairing) meanwhile.
-    private func remember(calledName: String?, for pairing: Paired) {
-        guard isCurrent(pairing), var current = paired, current.record.calledName != calledName else { return }
+    /// Keeps the Mac's latest called name and its current name (a renamed Mac, or one restored
+    /// from another's backup) in the pairing record, unless it was forgotten (or replaced by a new
+    /// pairing) meanwhile. No Mac name, or an empty one, keeps the one saved.
+    private func remember(calledName: String?, macName: String? = nil, for pairing: Paired) {
+        guard isCurrent(pairing), var current = paired else { return }
         current.record.calledName = calledName
+        if let macName = macName?.trimmingCharacters(in: .whitespacesAndNewlines), !macName.isEmpty {
+            current.record.macName = macName
+        }
+        guard current.record != paired?.record else { return }
         do {
             try recordStore.save(current.record)
             paired = current
         } catch {
-            logger.error("Couldn't save the called name with the pairing")
+            logger.error("Couldn't save the Mac's names with the pairing")
         }
     }
 
