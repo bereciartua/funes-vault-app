@@ -243,8 +243,12 @@ final class PhoneModel {
                 // Start over on a usable path; the first update is the current path, which the
                 // foreground refresh already covers.
                 if path.isSatisfied, self.record != nil, self.lastChecked != nil {
-                    await self.refresh()
-                    await self.capture.deliver(.pathChange)
+                    // Counted as queue work, so a background refresh that woke the app with
+                    // this path doesn't end in the middle of it.
+                    await self.capture.work.track {
+                        await self.refresh()
+                        await self.capture.deliver(.pathChange)
+                    }
                 }
             }
         }
@@ -253,8 +257,10 @@ final class PhoneModel {
         Task { [weak self] in
             for await _ in AppSignal.queueChanged.updates() {
                 guard let self else { return }
-                self.capture.reload()
-                await self.capture.deliver(.captured)
+                await self.capture.work.track {
+                    self.capture.reload()
+                    await self.capture.deliver(.captured)
+                }
             }
         }
         Task { [weak self] in
@@ -283,14 +289,18 @@ final class PhoneModel {
 
     /// `BGAppRefreshTask`: send what's waiting, then the counts for the widgets when the Mac
     /// answers (a failure keeps the cache), then ask for the next refresh, since the share
-    /// extension and the Control can queue more while the app stays closed.
+    /// extension and the Control can queue more while the app stays closed. Returning lets iOS
+    /// suspend the app, so it first waits (within the refresh's budget) for queue work the same
+    /// wake-up started: a new path's delivery, a capture's, the retry (companion protocol §6).
     func backgroundDelivery() async {
         guard !isDemo else { return }
+        let deadline = ContinuousClock.now + InFlightWork.refreshBudget
         await pairingLoaded()
         capture.reload()
         if capture.queuedCount > 0 { await capture.deliver(.background) }
         await overview.load()
         await capture.scheduleBackgroundDelivery()
+        await capture.settle(by: deadline)
     }
 
     private func takeCaptureRequest() {

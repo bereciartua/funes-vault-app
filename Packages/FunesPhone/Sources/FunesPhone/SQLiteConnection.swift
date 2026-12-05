@@ -1,21 +1,70 @@
 import Foundation
 import SQLite3
+import Synchronization
 
 /// A SQLite failure: the result code and SQLite's message (never row contents).
 struct SQLiteError: Error, Sendable, CustomStringConvertible {
     var code: Int32
     var message: String
     var description: String { "SQLite \(code): \(message)" }
+
+    static let interrupted = SQLiteError(code: SQLITE_INTERRUPT, message: "interrupted")
+}
+
+/// Stops a connection from another thread: the statement running ends with `SQLITE_INTERRUPT`
+/// (or completes, if it was nearly done), a busy wait ends, a statement that starts anyway is
+/// stopped by the progress handler, and `run` and `execute` start nothing more; `transaction`
+/// rolls back what isn't committed. Fired by the capture queue when its `SuspensionGuard`
+/// assertion expires.
+final class SQLiteInterruption: Sendable {
+    private struct State: @unchecked Sendable {
+        var interrupted = false
+        /// The open connection, while there is one.
+        var db: OpaquePointer?
+    }
+
+    private let state = Mutex(State())
+
+    var isInterrupted: Bool { state.withLock { $0.interrupted } }
+
+    func interrupt() {
+        state.withLock { state in
+            state.interrupted = true
+            // Under the lock, so the connection can't close meanwhile.
+            if let db = state.db { sqlite3_interrupt(db) }
+        }
+    }
+
+    fileprivate func attach(_ db: OpaquePointer?) {
+        state.withLock { state in
+            state.db = db
+            if state.interrupted, let db { sqlite3_interrupt(db) }
+        }
+    }
+
+    fileprivate func detach() { state.withLock { $0.db = nil } }
 }
 
 /// One connection to a SQLite file, used for one operation and then closed. The capture queue
-/// lives in the App Group container, shared with the extensions, and iOS kills a suspended app
-/// that still holds a lock on a file there (`0xdead10cc`). Opening per operation, with the
-/// default rollback journal, means no lock outlives a call.
+/// lives in the App Group container, shared with the extensions, and iOS kills a suspended
+/// process that still holds a lock on a file there (`0xdead10cc`). Opening per operation, with
+/// the default rollback journal, means no lock outlives a call; it doesn't stop iOS suspending the
+/// process during one. That's `SuspensionGuard`'s job: the queue holds an assertion for each call,
+/// and when it expires it `interrupt`s the connection, which stops it promptly and lets go of
+/// its lock.
 final class SQLiteConnection {
-    private var db: OpaquePointer?
+    /// Another process (the share extension, an App Intent) writing is waited for in steps of
+    /// 10 ms, for at most 5 s.
+    private static let busyStep: useconds_t = 10_000
+    private static let busyAttempts: Int32 = 500
 
-    init(path: String) throws(SQLiteError) {
+    private var db: OpaquePointer?
+    let interruption: SQLiteInterruption
+
+    /// Fails at once if `interruption` already fired.
+    init(path: String, interruption: SQLiteInterruption = SQLiteInterruption()) throws(SQLiteError) {
+        self.interruption = interruption
+        guard !interruption.isInterrupted else { throw .interrupted }
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
         let result = sqlite3_open_v2(path, &db, flags, nil)
         guard result == SQLITE_OK else {
@@ -24,13 +73,37 @@ final class SQLiteConnection {
             db = nil
             throw error
         }
-        // Another process (the share extension, an App Intent) may be writing: wait for it.
-        sqlite3_busy_timeout(db, 5_000)
+        // Another process may be writing: wait for it, but stop waiting when interrupted
+        // (`sqlite3_interrupt` doesn't cut a busy wait short).
+        sqlite3_busy_handler(db, { context, attempts in
+            guard let context else { return 0 }
+            let interruption = Unmanaged<SQLiteInterruption>.fromOpaque(context).takeUnretainedValue()
+            guard !interruption.isInterrupted, attempts < SQLiteConnection.busyAttempts else { return 0 }
+            usleep(SQLiteConnection.busyStep)
+            return 1
+        }, Unmanaged.passUnretained(interruption).toOpaque())
+        // `sqlite3_interrupt` misses a statement that starts after it while none is running (one
+        // that passed `run`'s check just before the interruption): this stops that one too, at
+        // its first jump, right after it takes its lock.
+        sqlite3_progress_handler(db, 16, { context in
+            guard let context else { return 0 }
+            return Unmanaged<SQLiteInterruption>.fromOpaque(context).takeUnretainedValue().isInterrupted ? 1 : 0
+        }, Unmanaged.passUnretained(interruption).toOpaque())
+        interruption.attach(db)
     }
 
-    deinit { sqlite3_close(db) }
+    deinit {
+        // Detached first, so an interruption never reaches a closed connection.
+        interruption.detach()
+        sqlite3_close(db)
+    }
 
     func execute(_ sql: String) throws(SQLiteError) {
+        guard !interruption.isInterrupted else { throw .interrupted }
+        try exec(sql)
+    }
+
+    private func exec(_ sql: String) throws(SQLiteError) {
         let result = sqlite3_exec(db, sql, nil, nil, nil)
         guard result == SQLITE_OK else { throw error(result) }
     }
@@ -44,13 +117,16 @@ final class SQLiteConnection {
             try execute("COMMIT")
             return value
         } catch {
-            try? execute("ROLLBACK")
+            // Even once interrupted: SQLite may have rolled back already, but if not, this lets go
+            // of the lock now rather than when the connection closes.
+            try? exec("ROLLBACK")
             throw error
         }
     }
 
     /// Runs a statement with `bindings`, calling `row` for each result row.
     func run(_ sql: String, _ bindings: [SQLiteValue] = [], row: ((SQLiteRow) -> Void)? = nil) throws(SQLiteError) {
+        guard !interruption.isInterrupted else { throw .interrupted }
         var statement: OpaquePointer?
         let prepared = sqlite3_prepare_v2(db, sql, -1, &statement, nil)
         guard prepared == SQLITE_OK else { throw error(prepared) }

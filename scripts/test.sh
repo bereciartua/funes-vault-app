@@ -78,6 +78,12 @@ swift test --package-path Packages/FunesMCP
 swift test --package-path Packages/BridgeUI
 swift test --package-path Packages/FunesCompanion
 swift test --package-path Packages/FunesPhone
+# Again with a one-thread cooperative pool, as on a starved CI runner, and the capture queue's
+# suspension guard with GCD's global queues blocked (a process of its own: it stalls other tests).
+# Its tests block threads by design, so they must not lean on either pool's spare capacity.
+LIBDISPATCH_COOPERATIVE_POOL_STRICT=1 swift test --skip-build --package-path Packages/FunesPhone
+FUNES_PHONE_STARVATION_TEST=1 swift test --skip-build --package-path Packages/FunesPhone \
+    --filter theGuardDoesNotNeedTheGlobalQueues
 # The MCP tool paths over loopback, against the FUNES_MCP_TEST server.
 swift build --package-path Packages/FunesMCP --product funes-mcp-test-server
 PYTHONPYCACHEPREFIX="$PWD/build/pycache" python3 Tests/mcp/mcp_test.py \

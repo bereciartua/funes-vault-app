@@ -38,6 +38,9 @@ final class CaptureModel {
     private(set) var unavailable = false
     /// Delivery's result for the rest of the app: the Mac said this iPhone was removed, say.
     var onOutcome: ((DeliveryOutcome) -> Void)?
+    /// Queue work in flight: every delivery (the retry's included), and what `PhoneModel` adds.
+    /// The background refresh waits for it before it lets iOS suspend the app.
+    let work = InFlightWork()
 
     private let queue: CaptureQueue?
     private let delivery: CaptureDelivery?
@@ -96,6 +99,18 @@ final class CaptureModel {
     // MARK: Delivery
 
     func deliver(_ trigger: DeliveryTrigger) async {
+        await work.track { await run(trigger) }
+    }
+
+    /// Waits until no queue work is in flight, at most until `deadline`: the background refresh,
+    /// before it returns.
+    func settle(by deadline: ContinuousClock.Instant) async {
+        if await !work.settle(by: deadline) {
+            logger.info("Background refresh ended with queue work still running")
+        }
+    }
+
+    private func run(_ trigger: DeliveryTrigger) async {
         guard let delivery else { return }
         let before = stored
         runs += 1

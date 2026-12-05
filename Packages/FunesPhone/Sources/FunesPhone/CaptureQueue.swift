@@ -44,7 +44,14 @@ public enum CaptureQueueError: Error, Sendable, Equatable {
 /// delivers (`CaptureDelivery`) and deletes a capture only once the Mac has accepted it.
 ///
 /// Each call opens its own connection and closes it, so the app and its extensions can use the
-/// file at the same time, and nothing holds a lock while the app is suspended.
+/// file at the same time and no lock outlives a call. That alone doesn't keep iOS from suspending
+/// the process during a call, which gets it killed for holding a lock in the App Group container
+/// (`0xdead10cc`): each call also holds a `SuspensionGuard` assertion. When the system refuses
+/// it, the call doesn't open the file and fails with `.storage`; when it expires mid-call, the
+/// connection is interrupted: what wasn't committed is rolled back, the lock goes, and the call
+/// fails with `.storage` (one that had already committed returns as usual). Either way nothing is
+/// half-written, and a capture that wasn't saved is reported as such, so the share sheet and Siri
+/// say so rather than dropping it.
 public final class CaptureQueue: Sendable {
     public static let capacity = 1_000
     public static let fileName = "capture-queue.sqlite"
@@ -55,9 +62,14 @@ public final class CaptureQueue: Sendable {
     static let transientRejections: Set<CompanionErrorCode> = [.rateLimited, .unavailable, .internalError]
 
     public let url: URL
+    let suspension: SuspensionGuard
 
-    /// The queue at `url`, created on first use.
-    public init(url: URL) { self.url = url }
+    /// The queue at `url`, created on first use. `suspension` keeps the process from being
+    /// suspended during each call (the system's assertion on iOS).
+    public init(url: URL, suspension: SuspensionGuard = .system) {
+        self.url = url
+        self.suspension = suspension
+    }
 
     /// The queue the app and its extensions share, in the App Group container.
     public static func appGroup() throws(CaptureQueueError) -> CaptureQueue {
@@ -201,16 +213,27 @@ public final class CaptureQueue: Sendable {
         return captures
     }
 
+    /// Every operation goes through here: one connection, under one suspension assertion. The
+    /// connection is closed inside `run`, so its lock is gone before the assertion is.
     private func database<T>(_ body: (SQLiteConnection) throws(SQLiteError) -> T) throws(CaptureQueueError) -> T {
+        let interruption = SQLiteInterruption()
+        let result: T?
         do {
-            return try body(try open())
+            result = try suspension.run("Capture queue", onExpiry: interruption.interrupt) { () throws(SQLiteError) -> T in
+                try body(try open(interruption))
+            }
         } catch {
             logger.error("Capture queue: \(error.description, privacy: .public)") // log-safe: a SQLite code and message, no rows
             throw .storage
         }
+        guard let result else {
+            logger.error("Capture queue: not opened, the system is suspending the process")
+            throw .storage
+        }
+        return result
     }
 
-    private func open() throws(SQLiteError) -> SQLiteConnection {
+    private func open(_ interruption: SQLiteInterruption) throws(SQLiteError) -> SQLiteConnection {
         let directory = url.deletingLastPathComponent()
         let fresh = !FileManager.default.fileExists(atPath: url.path)
         if fresh {
@@ -221,7 +244,7 @@ public final class CaptureQueue: Sendable {
                 throw SQLiteError(code: -1, message: "couldn't create the queue's folder")
             }
         }
-        let db = try SQLiteConnection(path: url.path)
+        let db = try SQLiteConnection(path: url.path, interruption: interruption)
         try db.execute(Self.schema)
         if fresh, let protection = Self.protection {
             // Readable in the background once the phone has been unlocked once since boot, so a
