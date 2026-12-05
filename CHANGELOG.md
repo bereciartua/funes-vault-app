@@ -7,6 +7,7 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 ### Fixed
 
 - iPhone: the app is no longer closed by iOS in the background (crash code `0xdead10cc`) when a background refresh ends while it's still reading or writing the queue of captures waiting for your Mac. Each queue operation now keeps the app awake until it's done, and the background refresh waits for deliveries already running. If iOS is putting the app to sleep at that very moment, a capture you're saving from the share sheet or with "Remember in Funes" says it couldn't be saved, rather than being lost.
+- iPhone: a Mac you've renamed shows its new name in Settings ▸ Mac without pairing again. The iPhone kept the name from the pairing QR code; every status check now keeps the name your Mac reports.
 
 ## [0.6.0] - 2026-11-25
 
