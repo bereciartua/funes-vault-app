@@ -4,6 +4,10 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Fixed
+
+- iPhone: the app is no longer closed by iOS in the background (crash code `0xdead10cc`) when a background refresh ends while it's still reading or writing the queue of captures waiting for your Mac. Each queue operation now keeps the app awake until it's done, and the background refresh waits for deliveries already running. If iOS is putting the app to sleep at that very moment, a capture you're saving from the share sheet or with "Remember in Funes" says it couldn't be saved, rather than being lost.
+
 ## [0.6.0] - 2026-11-25
 
 The Facts release. Funes can now learn facts about you from your memories: who the people they mention are to you, and where you've worked and when, so a search for your sister's name finds the memory that only says "my sister", and an answer can tell you what you did before your current job. It's off by default, it uses the model you choose, and nothing it learns ever goes to agents. **Update the Mac first, then the iPhone:** People & History and the corrections on the iPhone need Funes Vault 0.6.0 on your Mac; with 0.5.2 on the Mac, the iPhone works as before without them.
