@@ -18,6 +18,7 @@ extension AgentKind {
         case .devinDesktop: .devinDesktop
         case .cline: .cline
         case .jetBrains: .jetBrains
+        case .lmStudio: .lmStudio
         case .other: .other
         default: .other
         }
@@ -40,6 +41,7 @@ extension AgentKind {
         case .claudeDesktop: "sparkle"
         case .cursor, .vscode, .zed, .cline, .jetBrains: "chevron.left.forwardslash.chevron.right"
         case .devinDesktop: "desktopcomputer"
+        case .lmStudio: "cpu"
         case .other: "puzzlepiece.extension"
         default: cloudAgent?.symbol ?? "cloud"
         }
@@ -54,6 +56,7 @@ extension AgentKind {
         case .zed: .purple
         case .geminiCLI: .cyan
         case .devinDesktop: .green
+        case .lmStudio: .mint
         case .cline, .jetBrains: .pink
         case .other: .gray
         case .claudeAI, .anthropicAPI, .managedAgents, .claudeCodeWeb: .orange

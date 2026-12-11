@@ -116,6 +116,27 @@ struct AgentSetupTests {
         #expect(file == "~/.codex/config.toml" && table.contains("--agent"))
     }
 
+    /// LM Studio is set up in a form: the launcher's arguments go one per field, and only the
+    /// direct setup asks for the key, by name and never by value. The launcher, which keeps the
+    /// key out of LM Studio, comes first. Only the launcher's has an mcp.json entry: the direct
+    /// one would put the key in that file.
+    @Test func lmStudioFormValues() throws {
+        #expect(SetupAgent.lmStudio.methods == [.launcher, .directHTTP] && !SetupAgent.lmStudio.oneClick)
+        let launcher = SetupAgent.lmStudio.snippet(.launcher, Self.apostrophe)
+        #expect(launcher.kind == .values && !launcher.needsLiteralSecret && !launcher.skipsListenerCheck)
+        let entry = try #require(launcher.extraSnippets.first)
+        #expect(launcher.extraSnippets.count == 1 && entry.kind == .json && !entry.text.contains("Bearer"))
+        #expect(SetupAgent.lmStudio.snippet(.directHTTP, Self.context).extraSnippets.isEmpty)
+        #expect(launcher.text.components(separatedBy: "\n").suffix(3) == [
+            "Command: /Users/o'brien/Apps/Funes Vault.app/Contents/MacOS/funes-mcp",
+            "Argument 1: --agent", "Argument 2: \(Self.agentID)",
+        ])
+        let direct = SetupAgent.lmStudio.snippet(.directHTTP, Self.context)
+        #expect(direct.needsLiteralSecret && direct.skipsListenerCheck)
+        #expect(direct.text.contains("Server address: \(Self.url)") && direct.text.hasSuffix("Access token: <key>"))
+        #expect(!direct.text.contains("funes-mcp"))
+    }
+
     @Test func installLink() throws {
         let snippet = SetupAgent.vsCode.snippet(.launcher, Self.context)
         let link = try #require(snippet.installURL)
@@ -164,6 +185,11 @@ struct AgentDetectionTests {
         let nothing = AgentProbe(appURL: { _ in nil }, fileExists: { _ in false }, home: "/Users/someone")
         #expect(AgentDetection.installed(nothing).isEmpty)
         #expect(AgentDetection.signals(.other) == nil && AgentDetection.signals(.cline) == nil)
+        // LM Studio: the app installed as Bionic, or the folder its apps keep their data in.
+        let bionic = AgentProbe(appURL: { $0 == "ai.elementlabs.bionic" ? URL(fileURLWithPath: "/Applications/Bionic.app") : nil },
+                                fileExists: { _ in false }, home: "/Users/someone")
+        let folder = AgentProbe(appURL: { _ in nil }, fileExists: { $0 == "/Users/someone/.lmstudio" }, home: "/Users/someone")
+        #expect(AgentDetection.installed(bionic) == [.lmStudio] && AgentDetection.installed(folder) == [.lmStudio])
     }
 }
 

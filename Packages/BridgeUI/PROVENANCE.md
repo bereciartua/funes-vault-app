@@ -12,8 +12,8 @@ Tier-2 code copied from EK Bridge (`bereciartua/ek-bridge`) under [ADR-0013](../
 | `Sources/ActivityStore.swift` | `9c726f2` (v0.11.1) | Sources/BridgeUI/ActivityStore.swift (adapted: generic row type, retention as a parameter) |
 | `Sources/AccessRequests.swift` | `9c726f2` (v0.11.1) | — (Phase 3: Funes's access requests) |
 | `Sources/ActivityView.swift` | `9c726f2` (v0.11.1) | — (Funes's Activity screen follows its layout in Apps/FunesMac/Activity) |
-| `Sources/AgentDetection.swift` | `9c726f2` (v0.11.1) | Sources/BridgeUI/AgentDetection.swift (adapted: `SetupAgent`, public probe; ConnectionAgentKinds dropped) |
-| `Sources/AgentSetup.swift` | `9c726f2` (v0.11.1) | Sources/BridgeUI/AgentSetup.swift (adapted: `SetupAgent`, the app's names in `SetupNames`, local agents only; Codex one-click; goldens in Tests/BridgeUITests/fixtures/agent-setup) |
+| `Sources/AgentDetection.swift` | `9c726f2` (v0.11.1) | Sources/BridgeUI/AgentDetection.swift (adapted: `SetupAgent`, public probe; ConnectionAgentKinds dropped; LM Studio's signals added for Funes) |
+| `Sources/AgentSetup.swift` | `9c726f2` (v0.11.1) | Sources/BridgeUI/AgentSetup.swift (adapted: `SetupAgent`, the app's names in `SetupNames`, local agents only; Codex one-click; LM Studio added for Funes; goldens in Tests/BridgeUITests/fixtures/agent-setup) |
 | `Sources/ConnectAgentView.swift` | `9c726f2` (v0.11.1) | — (Funes's Connect tab is written fresh in Apps/FunesMac/Agents) |
 | `Sources/OneClickSetup.swift` | `9c726f2` (v0.11.1) | Sources/BridgeUI/OneClickSetup.swift (adapted: backup tag and app name as parameters; agents' commands run with HOME set to the configured home) |
 | `Sources/Updates.swift` | `9c726f2` (v0.11.1) | — (Phase 4: updates) |

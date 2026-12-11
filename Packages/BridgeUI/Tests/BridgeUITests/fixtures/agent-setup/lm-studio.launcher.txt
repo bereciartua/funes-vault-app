@@ -1,0 +1,6 @@
+Name: Funes Vault
+Description: Personal memory from Funes Vault, limited to what the user allows.
+Connection: On this computer
+Command: /Applications/FunesVault.app/Contents/MacOS/funes-mcp
+Argument 1: --agent
+Argument 2: 3f1c2b7e-8a41-4d0c-9a8e-5b6f1d2e9a1c

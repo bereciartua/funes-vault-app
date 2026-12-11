@@ -189,6 +189,7 @@ public enum AgentKind: String, Codable, Sendable, CaseIterable {
     case devinDesktop = "devin_desktop"
     case cline
     case jetBrains = "jetbrains"
+    case lmStudio = "lm_studio"
     case other
     // Cloud agents, through Remote Access (ADR-0018).
     case claudeAI = "claude_ai"
@@ -210,6 +211,25 @@ public enum AgentKind: String, Codable, Sendable, CaseIterable {
              .cursorCloud, .copilotAgent, .devin, .codexCloud: true
         default: false
         }
+    }
+
+    /// The kind as the Mac sends it to an iPhone. iPhone apps up to 0.6.1 refuse a kind they don't
+    /// know (the whole overview or approval fails to decode), and the phone shows nothing by kind,
+    /// so a kind added after them goes as `other` (spec/architecture/companion-protocol.md §4).
+    /// No `default`: a new kind has to be placed here, and it belongs with `lmStudio`.
+    public var forPhone: AgentKind {
+        switch self {
+        case .claudeCode, .claudeDesktop, .cursor, .codex, .vscode, .zed, .geminiCLI, .devinDesktop, .cline, .jetBrains, .other,
+             .claudeAI, .chatGPT, .geminiEnterprise, .anthropicAPI, .managedAgents, .openAIResponses, .claudeCodeWeb,
+             .cursorCloud, .copilotAgent, .devin, .codexCloud: self
+        case .lmStudio: .other
+        }
+    }
+
+    /// A kind this app doesn't know decodes as `other`, so a newer Mac's kinds never fail a
+    /// phone's decode.
+    public init(from decoder: any Decoder) throws {
+        self = AgentKind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .other
     }
 }
 

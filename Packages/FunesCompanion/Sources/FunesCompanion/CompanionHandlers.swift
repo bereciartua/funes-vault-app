@@ -264,7 +264,8 @@ public final class CompanionHandlers: Sendable {
 
     /// Counts only (ADR-0025), so the Activity row carries none either.
     func overview(_ params: OverviewParams, device: UUID, now: Date) throws -> VaultOverview {
-        let overview = try services.store.overview(params.range, now: now, calendar: calendar)
+        var overview = try services.store.overview(params.range, now: now, calendar: calendar)
+        for index in overview.agents.indices { overview.agents[index].kind = overview.agents[index].kind.forPhone }
         logRead("overview_viewed", device: device, now: now)
         return overview
     }

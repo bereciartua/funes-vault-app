@@ -1193,3 +1193,21 @@ Per set, Haiku's correct claims are 51/53 on the main set and 18/19 held-out, Lu
   - its rescues were mostly exact days inside year-precision ranges.
 
   The reviews of the amendment turned these into 13e.2's design rules and its larger, blind gate.
+
+---
+
+## Desk check: LM Studio's MCP setup (11 Dec 2026)
+
+**Question:** how is Funes added to LM Studio, for its copyable setup (FR-A-08)?
+
+**Checked** on the author's Mac, in the app's own window and files, with nothing left saved:
+- **The app:** LM Studio 1.2.6 (build 2) is installed as `/Applications/Bionic.app`, bundle ID `ai.elementlabs.bionic`; its window says "LM Studio". It keeps its data under `~/.lmstudio`.
+- **Where servers go:** Settings ▸ MCP ▸ **Add custom MCP**, a form. The servers are kept in a store of the app's own, so there's no file to edit and no one-click setup.
+- **The form:** Name; Description ("Helps the agent understand when to use this MCP"); Hide from agent unless mentioned; Connection, **On this computer** or **Web address**.
+  - On this computer: Command; under **Show advanced options**, Arguments (**Add argument**, one per field), Environment variables, Working directory.
+  - Web address: Server address; Authentication, **Automatic** (a browser sign-in) or **Access token**, with an Access token field; under advanced options, Request headers and OAuth client details and scopes.
+  - Both: Request timeout, "Maximum time for tool discovery and each tool call. Defaults to 60 seconds", which covers `request_memory`'s 45 s wait.
+  - **Add MCP** saves it; saved servers are listed under **Connected MCP Servers**.
+- **Direct HTTP works:** the author's own setup (Web address, `http://127.0.0.1:47625/mcp`, Access token) shows "Connected · 5 tools ready".
+- **The launcher works** (run the same day, as a second connection named "Funes Vault (launcher test)", removed afterwards): On this computer, the installed launcher as Command, `--agent` and the agent's id as Argument 1 and 2. It went from "Connecting · Waiting for the MCP to respond" to "Connected · 5 tools ready" within seconds, so the launcher's listener check passes from LM Studio. With Command changed to a path with spaces in it (a link to the launcher in a folder named "Funes Vault Test"), entered as it is with no quotes, it connected again. So the launcher is the recommended setup, as for the other agents that have both.
+- **LM Studio's docs** ([Use MCP Servers](https://lmstudio.ai/docs/app/mcp), for 0.3.17 and later) describe another route: **Program** tab ▸ **Install** ▸ **Edit mcp.json**, in Cursor's `mcp.json` notation; their example is a remote server with `url` and `headers`. No Mac here has that app, so its entry (the launcher's `command` and `args`) rests on the docs, and its bundle ID isn't confirmed.

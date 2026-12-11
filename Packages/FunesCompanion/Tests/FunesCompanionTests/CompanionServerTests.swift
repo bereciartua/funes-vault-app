@@ -652,6 +652,20 @@ import Testing
         #expect(rows.allSatisfy { $0.actor == actor && $0.via == .companion })
     }
 
+    /// `overview.get` sends a kind added after iPhone 0.6.1 as `other`: that phone refuses the whole
+    /// overview over a kind it doesn't know.
+    @Test func overviewSendsANewKindAsOther() async throws {
+        let h = try CompanionHarness()
+        let phone = try await h.pairedPhone()
+        _ = try await h.services.agents.create(name: "LM Studio", kind: .lmStudio, now: t0)
+        let (_, json) = try await h.reply(OverviewGet.self, OverviewParams(range: .days30), phone: phone)
+        let text = String(decoding: try #require(json), as: UTF8.self)
+        #expect(text.contains(#""name":"LM Studio""#) && !text.contains("lm_studio"))
+        let overview = try CompanionResponse<VaultOverview>.decode(try #require(json)).get()
+        #expect(overview.agents.map(\.kind) == [.other])
+        #expect(try await h.services.agents.agents().map(\.agentKind) == [.lmStudio])
+    }
+
     /// `overview.get` (ADR-0025): the vault's counts as the owner, logged as `overview_viewed`
     /// without counts, and never a memory's text or title, nor a suggestion's.
     @Test func overviewIsCountsOnly() async throws {

@@ -20,6 +20,25 @@ import Testing
         for level in Sensitivity.allCases { #expect(Sensitivity(name: level.name) == level) }
     }
 
+    /// A kind this app doesn't know decodes as `other` instead of failing what carries it, and the
+    /// kinds iPhone 0.6.1 doesn't know go to a phone as `other`.
+    @Test func agentKindsOlderAppsDontKnow() throws {
+        #expect(AgentKind.lmStudio.rawValue == "lm_studio")
+        #expect(try JSONDecoder().decode([AgentKind].self, from: Data(#"["lm_studio","cursor","a_later_kind"]"#.utf8))
+            == [.lmStudio, .cursor, .other])
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode([AgentKind].self, from: Data("[2]".utf8)) }
+        #expect(String(decoding: try JSONEncoder().encode([AgentKind.lmStudio]), as: UTF8.self) == #"["lm_studio"]"#)
+        #expect(AgentKind.lmStudio.forPhone == .other)
+        // Everything a phone is sent is a kind iPhone 0.6.1 has.
+        let known: Set = [
+            "claude_code", "claude_desktop", "cursor", "codex", "vscode", "zed", "gemini_cli", "devin_desktop", "cline", "jetbrains",
+            "other", "claude_ai", "chatgpt", "gemini_enterprise", "anthropic_api", "managed_agents", "openai_responses",
+            "claude_code_web", "cursor_cloud", "copilot_agent", "devin", "codex_cloud",
+        ]
+        #expect(Set(AgentKind.allCases.map(\.forPhone.rawValue)).isSubset(of: known))
+        #expect(AgentKind.allCases.filter { known.contains($0.rawValue) }.allSatisfy { $0.forPhone == $0 })
+    }
+
     // The raw values are the wire and database spellings: pinned (spec/domain/domain-model.md).
     @Test func rawValuesMatchTheSpec() {
         #expect(MemoryKind.allCases.map(\.rawValue) == [
