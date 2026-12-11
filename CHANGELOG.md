@@ -4,12 +4,15 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-11
+
 ### Added
 
 - **LM Studio setup:** Add Agent and the Connect tab now know LM Studio, and find it on your Mac. Connect lists the values for each field of LM Studio's own form (Settings ▸ MCP ▸ Add custom MCP), in its labels: the launcher, which keeps the key out of LM Studio, or direct HTTP with the key pasted as its access token. For an LM Studio that keeps its servers in `mcp.json`, the launcher setup has that entry too.
 
 ### Fixed
 
+- Remote Access: on macOS 27 the sign-in panel could open off the right edge of the screen, so a cloud agent's sign-in showed no **Allow**. It now opens on screen.
 - iPhone: the app is no longer closed by iOS in the background (crash code `0xdead10cc`) when a background refresh ends while it's still reading or writing the queue of captures waiting for your Mac. Each queue operation now keeps the app awake until it's done, and the background refresh waits for deliveries already running. If iOS is putting the app to sleep at that very moment, a capture you're saving from the share sheet or with "Remember in Funes" says it couldn't be saved, rather than being lost.
 - iPhone: a Mac you've renamed shows its new name in Settings ▸ Mac without pairing again. The iPhone kept the name from the pairing QR code; every status check now keeps the name your Mac reports.
 
@@ -411,7 +414,8 @@ The first public preview of Funes Vault for the Mac: a menu bar app that keeps y
 - **Licences in the app**: the bundled embedding model ships inside the app with its MIT licence, and the app includes the licence texts of GRDB.swift, Sparkle and the model alongside its own `LICENSE` and `NOTICE`.
 - **Open source**: the code, the product definition in `spec/`, and the tests are public under the Apache License 2.0. See [Testing](docs/TESTING.md) for what has been checked.
 
-[Unreleased]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/bereciartua/funes-vault-app/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/bereciartua/funes-vault-app/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/bereciartua/funes-vault-app/compare/v0.5.0...v0.5.1
