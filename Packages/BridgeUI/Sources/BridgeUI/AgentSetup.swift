@@ -8,7 +8,7 @@ import Foundation
 
 /// An agent the setup knows (EK Bridge's `AgentKind`, renamed so it doesn't clash with the app's).
 public enum SetupAgent: String, CaseIterable, Identifiable, Sendable {
-    case claudeCode, claudeDesktop, codex, cursor, vsCode, geminiCLI, devinDesktop, zed, cline, jetBrains, other
+    case claudeCode, claudeDesktop, codex, cursor, vsCode, geminiCLI, devinDesktop, lmStudio, zed, cline, jetBrains, other
 
     public var id: String { rawValue }
 }
@@ -130,6 +130,7 @@ extension SetupAgent {
         case .vsCode: String(localized: "VS Code (Copilot)")
         case .geminiCLI: String(localized: "Gemini CLI")
         case .devinDesktop: String(localized: "Devin Desktop")
+        case .lmStudio: String(localized: "LM Studio")
         case .zed: String(localized: "Zed")
         case .cline: String(localized: "Cline")
         case .jetBrains: String(localized: "JetBrains AI Assistant")
@@ -141,7 +142,7 @@ extension SetupAgent {
     public var methods: [SetupMethod] {
         switch self {
         case .claudeCode, .other: [.directHTTP, .launcher]
-        case .codex, .cursor, .vsCode, .geminiCLI, .devinDesktop: [.launcher, .directHTTP]
+        case .codex, .cursor, .vsCode, .geminiCLI, .devinDesktop, .lmStudio: [.launcher, .directHTTP]
         case .claudeDesktop, .zed, .cline, .jetBrains: [.launcher]
         }
     }
@@ -164,7 +165,7 @@ extension SetupAgent {
             String(localized: "Cline treats a remote server without a type as legacy SSE, so only the launcher is offered.")
         case .jetBrains:
             String(localized: "AI Assistant has known problems with local HTTP servers, so only the launcher is offered.")
-        case .claudeCode, .geminiCLI, .devinDesktop, .other:
+        case .claudeCode, .geminiCLI, .devinDesktop, .lmStudio, .other:
             nil
         }
     }
@@ -281,6 +282,39 @@ extension SetupAgent {
                                 destinationFolder: "~/.config/devin",
                                 steps: [open("~/.config/devin/mcp_config.json"), addEntry, String(localized: "Restart Devin Desktop.")],
                                 skipsListenerCheck: method == .directHTTP)
+
+        case (.lmStudio, _):
+            // LM Studio's form (Settings ▸ MCP ▸ Add custom MCP), in its own labels: it keeps its
+            // servers in a store of its own, so there's no file to edit. Both setups connected in
+            // Bionic 1.2.6 (spec/plans/spike-results.md). Name is the form's display name,
+            // so it's the app's, not the server key. LM Studio with a Program tab has an mcp.json
+            // in Cursor's notation instead; only the launcher's entry is offered for it, since the
+            // direct one would put the key in that file.
+            let launcher = method == .launcher
+            let description = String(localized: "Personal memory from \(c.names.appName), limited to what the user allows.")
+            let lines = [(String(localized: "Name"), c.names.appName), (String(localized: "Description"), description)]
+                + (launcher ? [
+                    (String(localized: "Connection"), String(localized: "On this computer", comment: "LM Studio's own label; keep it as its window shows it")),
+                    (String(localized: "Command"), c.launcherPath),
+                ] + c.launcherArguments.enumerated().map {
+                    (String(localized: "Argument \($0.offset + 1)", comment: "One of the fields under LM Studio's Arguments"), $0.element)
+                } : [
+                    (String(localized: "Connection"), String(localized: "Web address", comment: "LM Studio's own label; keep it as its window shows it")),
+                    (String(localized: "Server address", comment: "LM Studio's own label; keep it as its window shows it"), c.url),
+                    (String(localized: "Authentication"), String(localized: "Access token", comment: "LM Studio's own label; keep it as its window shows it")),
+                    (String(localized: "Access token", comment: "LM Studio's own label; keep it as its window shows it"), "<\(c.names.secretNoun)>"),
+                ])
+            let first = launcher
+                ? String(localized: "In LM Studio, open Settings ▸ MCP and click Add custom MCP. If Settings has no MCP page, use mcp.json below.")
+                : String(localized: "In LM Studio, open Settings ▸ MCP and click Add custom MCP. If Settings has no MCP page, choose Launcher for its mcp.json setup.")
+            let second = launcher
+                ? String(localized: "Enter the values below. The arguments are under Show advanced options: click Add argument for each one.")
+                : String(localized: "Enter the values below. For Access token, use \(c.names.copySecretAction) and paste the \(c.names.secretNoun).")
+            return SetupSnippet(
+                kind: .values, text: lines.map { "\($0.0): \($0.1)" }.joined(separator: "\n"),
+                steps: [first, second, String(localized: "Click Add MCP. \(c.names.appName) then shows under Connected MCP Servers.")],
+                needsLiteralSecret: !launcher, skipsListenerCheck: !launcher,
+                extraSnippets: launcher ? [(String(localized: "Or in mcp.json (Program tab ▸ Install ▸ Edit mcp.json)"), .json, servers(stdio))] : [])
 
         case (.zed, _):
             return SetupSnippet(kind: .json, text: servers(stdio + [("env", .object([]))], under: "context_servers"),

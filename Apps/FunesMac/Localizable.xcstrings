@@ -2191,6 +2191,9 @@
     "Access expires" : {
 
     },
+    "Access token" : {
+      "comment" : "LM Studio's own label; keep it as its window shows it"
+    },
     "Actions" : {
 
     },
@@ -2720,6 +2723,9 @@
     "Are there practical constraints that often shape your work or availability?" : {
 
     },
+    "Argument %lld" : {
+      "comment" : "One of the fields under LM Studio's Arguments"
+    },
     "Ask Funes" : {
 
     },
@@ -3195,6 +3201,9 @@
 
     },
     "Clear the filters to see everything." : {
+
+    },
+    "Click Add MCP. %@ then shows under Connected MCP Servers." : {
 
     },
     "Click Install in VS Code, or run the command in Terminal." : {
@@ -3860,6 +3869,19 @@
 
     },
     "Enter the tunnel's https address, like https://my-mac.tail1234.ts.net, without a path." : {
+
+    },
+    "Enter the values below. For Access token, use %@ and paste the %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enter the values below. For Access token, use %1$@ and paste the %2$@."
+          }
+        }
+      }
+    },
+    "Enter the values below. The arguments are under Show advanced options: click Add argument for each one." : {
 
     },
     "Enter these values in the app's OAuth settings. Pairing is open for 10 minutes; when the app asks you to sign in, check the code and allow it. If pairing has closed by then, open it again with Connect a Cloud App…." : {
@@ -4862,6 +4884,12 @@
     "In Devin, open Customize ▸ MCPs, choose Add MCP, then Add custom MCP." : {
 
     },
+    "In LM Studio, open Settings ▸ MCP and click Add custom MCP. If Settings has no MCP page, choose Launcher for its mcp.json setup." : {
+
+    },
+    "In LM Studio, open Settings ▸ MCP and click Add custom MCP. If Settings has no MCP page, use mcp.json below." : {
+
+    },
     "In Terminal, set %@ to the remote token (%@ below) and %@ to your API key, then run the command." : {
       "localizations" : {
         "en" : {
@@ -5138,6 +5166,9 @@
 
     },
     "Kind: %@" : {
+
+    },
+    "LM Studio" : {
 
     },
     "Languages" : {
@@ -6139,6 +6170,9 @@
     "On this Mac until tomorrow" : {
 
     },
+    "On this computer" : {
+      "comment" : "LM Studio's own label; keep it as its window shows it"
+    },
     "On your iPhone, open Funes Vault, tap Pair with Mac and scan this code." : {
 
     },
@@ -6303,6 +6337,9 @@
     "Optionally, put Cloudflare Access service tokens in front for agents that can send two extra headers, such as Cursor, Copilot and Devin." : {
 
     },
+    "Or in mcp.json (Program tab ▸ Install ▸ Edit mcp.json)" : {
+
+    },
     "Or in ~/.codex/config.toml" : {
 
     },
@@ -6458,6 +6495,9 @@
 
     },
     "Person" : {
+
+    },
+    "Personal memory from %@, limited to what the user allows." : {
 
     },
     "Personal: health, money, family. Share rarely, and always ask." : {
@@ -7730,6 +7770,9 @@
     },
     "Server URL" : {
 
+    },
+    "Server address" : {
+      "comment" : "LM Studio's own label; keep it as its window shows it"
     },
     "Server name" : {
 
@@ -9552,6 +9595,9 @@
     },
     "Waiting: today's model limit reached" : {
 
+    },
+    "Web address" : {
+      "comment" : "LM Studio's own label; keep it as its window shows it"
     },
     "What AI features send" : {
 

@@ -61,6 +61,11 @@ public enum AgentDetection {
         case .geminiCLI: Signals(paths: ["~/.gemini"], executable: "gemini")
         // Devin Desktop's bundle ID isn't confirmed, so only its config folder counts.
         case .devinDesktop: Signals(paths: ["~/.config/devin"])
+        // The app with Settings ▸ MCP is installed as Bionic. The other LM Studio app's bundle ID
+        // isn't confirmed, so its path counts, and so does the folder both keep their data in.
+        case .lmStudio: Signals(bundleIDs: ["ai.elementlabs.bionic"],
+                                paths: ["/Applications/Bionic.app", "~/Applications/Bionic.app", "/Applications/LM Studio.app",
+                                        "~/Applications/LM Studio.app", "~/.lmstudio"])
         case .zed: Signals(bundleIDs: ["dev.zed.Zed"], paths: ["/Applications/Zed.app", "~/Applications/Zed.app", "~/.config/zed"])
         // Extensions inside other editors: never marked installed.
         case .cline, .jetBrains, .other: nil

@@ -165,7 +165,7 @@
 ### Agents and access (FR-A)
 
 **FR-A-01 Add an agent** · M · v0.1
-- Tiles show agents detected on the Mac (Claude Desktop, Claude Code, Cursor, Codex, VS Code, Zed, Gemini CLI and others, as in EK Bridge), plus "Other MCP client".
+- Tiles show agents detected on the Mac (Claude Desktop, Claude Code, Cursor, Codex, VS Code, Zed, Gemini CLI and others, as in EK Bridge, and LM Studio), plus "Other MCP client".
 - Acceptance:
   - Each agent gets a unique name and its own key.
   - The new agent has **no access** unless a starting access is chosen.
@@ -207,6 +207,7 @@
 
 **FR-A-08 Manual setup snippets** · M · v0.1
 - Copyable setups for about 12 agents (EK Bridge `AgentSetup`), plus the generic MCP URL and launcher command.
+- An agent set up in a form of its own (LM Studio: Settings ▸ MCP ▸ Add custom MCP) gets the values for each field, in the form's own labels, for the launcher (its arguments one per field) and for direct HTTP (the key pasted as its access token). The launcher comes first, as it keeps the key out of the agent; a file that would hold the key (LM Studio's `mcp.json` with direct HTTP) isn't offered.
 
 **FR-A-09 First-request detection** · M · v0.1
 - An agent's row shows "Waiting for first request" until its first authenticated call, then "Connected · last request 2 min ago".

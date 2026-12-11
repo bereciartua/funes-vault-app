@@ -146,6 +146,8 @@ All methods act as the **owner** ([access policy §6](../domain/access-policy.md
 | `approvals.settings.get` | — | `{enabled, tag?, container, recordType, doorbell}` (§4.1) |
 | `approvals.settings.set` | `{enabled}` | the same |
 
+**Agent kinds:** an agent's kind (`agentKind` in `approvals.list` and `approvals.get`, `agents[].kind` in `overview.get`) is one the phone knows. iPhone apps up to 0.6.1 refuse a kind they don't know, failing the whole answer, and the phone shows nothing by kind, so the Mac sends a kind added after them (`lm_studio`) as `other` (`AgentKind.forPhone`). Later phones decode a kind they don't know as `other` themselves, so the mapping can go once no phone at 0.6.1 or earlier is left. `forPhone` has no default case: a new kind has to be placed in it.
+
 **Error codes:**
 - `invalid_input`
 - `secret_like_content` (with `findings`)
@@ -320,6 +322,7 @@ The last `overview.get` answer for each range is kept in `overview.json` in the 
 - **Unpair on the phone:** sends `device.unpair` (best effort), then deletes its keys, its pairing record and, after confirmation, its queue.
 
 ## 9. Test plan
+- Agent kinds: `overview.get`, `approvals.list` and `approvals.get` carry `other` for an `lm_studio` agent, whose stored kind stays; a kind the phone doesn't know decodes as `other`; every kind `forPhone` gives is one iPhone 0.6.1 has.
 - Pairing: happy path, expired QR, wrong secret, denied on the Mac, a 4th attempt.
 - Envelope: tampered `ct`, `enc` or `sig`; replayed nonce, also across a listener restart and after a relaunch; skewed clock; unknown or revoked device; a failed device lookup.
 - Refusals (§3.2): signed and bound to the request; the phone ignores an unsigned one, one signed by another Mac or for another request, and a hostile `server_time` (`Int64.max`) without crashing or moving its clock; a Mac's clock more than a day away isn't followed.

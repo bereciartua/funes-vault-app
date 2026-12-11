@@ -4,6 +4,10 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+
+- **LM Studio setup:** Add Agent and the Connect tab now know LM Studio, and find it on your Mac. Connect lists the values for each field of LM Studio's own form (Settings ▸ MCP ▸ Add custom MCP), in its labels: the launcher, which keeps the key out of LM Studio, or direct HTTP with the key pasted as its access token. For an LM Studio that keeps its servers in `mcp.json`, the launcher setup has that entry too.
+
 ### Fixed
 
 - iPhone: the app is no longer closed by iOS in the background (crash code `0xdead10cc`) when a background refresh ends while it's still reading or writing the queue of captures waiting for your Mac. Each queue operation now keeps the app awake until it's done, and the background refresh waits for deliveries already running. If iOS is putting the app to sleep at that very moment, a capture you're saving from the share sheet or with "Remember in Funes" says it couldn't be saved, rather than being lost.

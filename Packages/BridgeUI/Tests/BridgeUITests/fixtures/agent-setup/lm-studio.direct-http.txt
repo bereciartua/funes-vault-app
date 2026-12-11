@@ -1,0 +1,6 @@
+Name: Funes Vault
+Description: Personal memory from Funes Vault, limited to what the user allows.
+Connection: Web address
+Server address: http://127.0.0.1:47625/mcp
+Authentication: Access token
+Access token: <key>

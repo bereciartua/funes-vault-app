@@ -60,7 +60,7 @@ The **Connect** tab generates these for the agent and your installed app; copy t
 There are two methods:
 
 - **Launcher** runs `funes-mcp` (`FunesVault.app/Contents/MacOS/funes-mcp`). It relays the agent's stdio messages to the server, reads the key from the file, and checks that the program on the port is this user's Funes Vault before sending it. Move the app to Applications **before** you copy a launcher setup: the setup contains the launcher's path.
-- **Direct HTTP** has the agent connect to the URL itself. None of these setups puts the key in the config (they read it from an environment variable, a prompt or the key file; only **Other agents** pastes it). Among them, only Claude Code's checks the listener first: its `headersHelper` runs the launcher's `headers` command, which does the same check. The others send the key without that check, and the Connect tab says so.
+- **Direct HTTP** has the agent connect to the URL itself. None of these setups puts the key in the config (they read it from an environment variable, a prompt or the key file; only **LM Studio** and **Other agents** paste it). Among them, only Claude Code's checks the listener first: its `headersHelper` runs the launcher's `headers` command, which does the same check. The others send the key without that check, and the Connect tab says so.
 
 The server key is `funes`, so agents name the tools `mcp__funes__request_memory` and so on.
 
@@ -168,6 +168,38 @@ Direct HTTP, with the key read from the file. No key in the config, but no liste
 
 ```json
 {"mcpServers":{"funes":{"serverUrl":"http://127.0.0.1:47625/mcp","headers":{"Authorization":"Bearer ${file:/Users/you/Library/Application Support/FunesVault/agent-keys/3f1c2b7e-8a41-4d0c-9a8e-5b6f1d2e9a1c.key}"}}}}
+```
+
+#### LM Studio
+
+In LM Studio, open **Settings ▸ MCP**, click **Add custom MCP**, enter the values, and click **Add MCP**. Funes Vault then shows under **Connected MCP Servers**. (Both setups checked in LM Studio's Bionic app, 1.2.6. If Settings has no MCP page, use `mcp.json`, below.)
+
+Recommended: the launcher, which keeps the key out of LM Studio. The arguments are under **Show advanced options**: click **Add argument** for each one.
+
+```text
+Name: Funes Vault
+Description: Personal memory from Funes Vault, limited to what the user allows.
+Connection: On this computer
+Command: /Applications/FunesVault.app/Contents/MacOS/funes-mcp
+Argument 1: --agent
+Argument 2: 3f1c2b7e-8a41-4d0c-9a8e-5b6f1d2e9a1c
+```
+
+The launcher in `mcp.json`, where LM Studio has one (**Program** tab ▸ **Install** ▸ **Edit mcp.json**): add the `funes` entry under `mcpServers`.
+
+```json
+{"mcpServers":{"funes":{"command":"/Applications/FunesVault.app/Contents/MacOS/funes-mcp","args":["--agent","3f1c2b7e-8a41-4d0c-9a8e-5b6f1d2e9a1c"]}}}
+```
+
+Or direct HTTP, with the key from **Copy Key…** pasted into **Access token**. LM Studio keeps the key in its own settings and sends it without the listener check.
+
+```text
+Name: Funes Vault
+Description: Personal memory from Funes Vault, limited to what the user allows.
+Connection: Web address
+Server address: http://127.0.0.1:47625/mcp
+Authentication: Access token
+Access token: <key>
 ```
 
 #### Zed

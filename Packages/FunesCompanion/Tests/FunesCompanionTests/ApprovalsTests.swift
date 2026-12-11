@@ -317,6 +317,25 @@ final class RecordingDoorbell: DoorbellChannel {
             && $0.ids.contains(memory.id) })
     }
 
+    /// A kind added after iPhone 0.6.1, which refuses a kind it doesn't know, goes to the phone as
+    /// `other`, in the list and in the panel.
+    @Test func aKindOlderPhonesDontKnowGoesAsOther() async throws {
+        let h = try CompanionHarness()
+        let (phone, _) = try await ready(h)
+        let (agent, _) = try await h.services.agents.create(name: "LM Studio", kind: .lmStudio,
+                                                            access: Access(operations: [.suggest]), now: h.clock.now)
+        let outcome = try await h.services.suggestions.suggest(
+            agentID: agent.id, SuggestInput(title: "Editor", body: "Uses Vim keys", categories: ["personal_preferences"]), now: h.clock.now)
+        let id = try #require(outcome.suggestionID)
+        await h.approvals.waiting(.save(id), now: h.clock.now)
+        let (_, list) = try await h.reply(ApprovalsList.self, EmptyParams(), phone: phone)
+        let (_, panel) = try await h.reply(ApprovalsGet.self, ApprovalRef(id: id), phone: phone)
+        for json in [try #require(list), try #require(panel)] {
+            let text = String(decoding: json, as: UTF8.self)
+            #expect(text.contains(#""agentName":"LM Studio""#) && text.contains(#""agentKind":"other""#) && !text.contains("lm_studio"))
+        }
+    }
+
     @Test func anAccessPanelFromThePhoneAndTheMacFirst() async throws {
         let h = try CompanionHarness()
         let (phone, _) = try await ready(h)

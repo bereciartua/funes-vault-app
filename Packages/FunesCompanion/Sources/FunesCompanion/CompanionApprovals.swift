@@ -200,7 +200,7 @@ public actor CompanionApprovals {
         var items: [ApprovalSummary] = []
         for d in try await disclosures.pendingRequests(now: now) where d.status == .needsApproval {
             let agent = try await services.agents.agent(id: d.agentID)
-            items.append(ApprovalSummary(id: d.id, kind: .share, agentName: agent?.name ?? "", agentKind: agent?.agentKind,
+            items.append(ApprovalSummary(id: d.id, kind: .share, agentName: agent?.name ?? "", agentKind: agent?.agentKind.forPhone,
                                          count: d.candidateSnapshot.count, createdAt: d.createdAt,
                                          expiresAt: d.createdAt + Self.window))
         }
@@ -208,12 +208,12 @@ public actor CompanionApprovals {
             guard case let .save(id) = key, let s = try await services.suggestions.suggestion(id: id), s.status == .pending,
                   now < since + Self.window else { continue }
             let agent = try await agent(s.agentID)
-            items.append(ApprovalSummary(id: id, kind: .save, agentName: agent?.name ?? "", agentKind: agent?.agentKind, count: 1,
+            items.append(ApprovalSummary(id: id, kind: .save, agentName: agent?.name ?? "", agentKind: agent?.agentKind.forPhone, count: 1,
                                          createdAt: since, expiresAt: since + Self.window))
         }
         for (id, wait) in accessWaits where now < wait.request.expiresAt {
             let agent = try await services.agents.agent(id: wait.request.agentID)
-            items.append(ApprovalSummary(id: id, kind: .access, agentName: agent?.name ?? "", agentKind: agent?.agentKind,
+            items.append(ApprovalSummary(id: id, kind: .access, agentName: agent?.name ?? "", agentKind: agent?.agentKind.forPhone,
                                          count: 0, createdAt: wait.createdAt, expiresAt: wait.request.expiresAt))
         }
         items.sort { ($0.expiresAt, $0.createdAt) < ($1.expiresAt, $1.createdAt) }
@@ -350,7 +350,7 @@ public actor CompanionApprovals {
         let destination = destinations[id] ?? ApprovalDestination(remote: agent?.agentKind.isCloud ?? false)
         let declared = agent.flatMap { $0.declaredRetention == .unknown ? nil : $0.declaredRetention }
         return ApprovalDetail(
-            id: id, kind: .share, revision: panel.snapshotRevision, agentName: panel.agentName, agentKind: agent?.agentKind,
+            id: id, kind: .share, revision: panel.snapshotRevision, agentName: panel.agentName, agentKind: agent?.agentKind.forPhone,
             task: panel.task, createdAt: panel.createdAt, expiresAt: panel.expiresAt,
             share: SharePanel(destination: destination, keywords: panel.keywords, purpose: panel.purpose, retention: panel.retention,
                               processors: panel.processors, declaredRetention: declared, rows: rows,
@@ -366,7 +366,7 @@ public actor CompanionApprovals {
         let agent = try await agent(s.agentID)
         let since = started[.save(id)] ?? s.createdAt
         return ApprovalDetail(
-            id: id, kind: .save, revision: Self.revision(of: s), agentName: agent?.name ?? "", agentKind: agent?.agentKind,
+            id: id, kind: .save, revision: Self.revision(of: s), agentName: agent?.name ?? "", agentKind: agent?.agentKind.forPhone,
             createdAt: since, expiresAt: since + Self.window,
             save: SavePanel(action: s.action, targetMemoryId: s.targetMemoryID, title: s.title, body: s.body, kind: s.kind,
                             categories: s.categoryKeys, sensitivity: s.sensitivity, expiresAt: s.expiresAt, evidence: s.evidence,
@@ -383,7 +383,7 @@ public actor CompanionApprovals {
         let agent = try await services.agents.agent(id: request.agentID)
         let category = try request.categoryKey.flatMap { key in try services.store.categories().first { $0.key == key }?.name }
         return ApprovalDetail(
-            id: id, kind: .access, revision: wait.revision, agentName: agent?.name ?? "", agentKind: agent?.agentKind,
+            id: id, kind: .access, revision: wait.revision, agentName: agent?.name ?? "", agentKind: agent?.agentKind.forPhone,
             task: request.task, createdAt: wait.createdAt, expiresAt: request.expiresAt,
             access: AccessPanel(operation: request.operation, categoryKey: request.categoryKey, categoryName: category,
                                 allowsOnce: request.allowsOnce, asksBeforeSharing: agent?.access.askBeforeSharing ?? true))
