@@ -91,9 +91,7 @@ struct EmbeddingRows: View {
 
     private var suggestions: [String] {
         guard let provider = chosenProvider else { return [] }
-        // Locality comes from the URL alone (a local address or localhost), with no lookup.
-        let local = !provider.endpoint.markedCloud && LocalityDetector.isLocal(host: provider.endpoint.baseURL.host() ?? "")
-        return EmbeddingCatalog.suggestions(cloud: !local)
+        return EmbeddingCatalog.suggestions(for: provider.endpoint)
     }
 
     private var planTitle: String {

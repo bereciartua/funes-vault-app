@@ -8,6 +8,8 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         let method: String
         let headers: [String: String]
         let body: Data
+        /// The request's `timeoutInterval` (URLSession's inactivity limit).
+        var timeout: TimeInterval = 60
         var json: [String: Any] { (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:] }
         var text: String { String(decoding: body, as: UTF8.self) }
     }
@@ -68,7 +70,8 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         }
         var headers = request.allHTTPHeaderFields ?? [:]
         headers.removeValue(forKey: Self.header)
-        let captured = Captured(url: request.url!, method: request.httpMethod ?? "GET", headers: headers, body: body)
+        let captured = Captured(url: request.url!, method: request.httpMethod ?? "GET", headers: headers, body: body,
+                                timeout: request.timeoutInterval)
         Self.captured.withLock { $0[id, default: []].append(captured) }
         let reply = Self.handlers.withLock { $0[id] }?(captured) ?? Reply(status: 599)
         let client = self.client

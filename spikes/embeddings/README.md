@@ -39,3 +39,11 @@ Cloud models read `OPENAI_API_KEY` / `GEMINI_API_KEY` from the environment and s
 ```bash
 cd spikes/embeddings && .venv/bin/python -I bench6c.py embed oai-3-small oai-3-large
 ```
+
+LM Studio (12 Dec 2026): `lmstudio-qwen3-0.6b` and `lmstudio-nomic-v1.5[-noprefix]` call its server at `LMSTUDIO_BASE` (default `http://127.0.0.1:1234/v1`), with Qwen's GGUF downloaded by `lms get "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF@q8_0" --gguf -y`. Raw output: `run-6c-lmstudio.md`; the recorded run's server was on port 1235 (that install's setting). Then `compare ollama-qwen3-0.6b lmstudio-qwen3-0.6b` checks the two builds' vectors.
+```bash
+cd spikes/embeddings && LMSTUDIO_BASE=http://127.0.0.1:1235/v1 .venv/bin/python -I bench6c.py embed bge-small ollama-qwen3-0.6b lmstudio-qwen3-0.6b lmstudio-nomic-v1.5 lmstudio-nomic-v1.5-noprefix
+```
+```bash
+cd spikes/embeddings && .venv/bin/python -I bench6c.py score ollama-qwen3-0.6b lmstudio-qwen3-0.6b lmstudio-nomic-v1.5 lmstudio-nomic-v1.5-noprefix > run-6c-lmstudio.md
+```

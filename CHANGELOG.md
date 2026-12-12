@@ -4,6 +4,13 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Fixed
+
+- **LM Studio with two models:** LM Studio keeps one model loaded at a time unless you change it, and dropped a request when Funes asked for its other model at the same moment (the search index's embedding model and a chat model). Funes now retries such a request, and while the server keeps doing it, sends its requests for different models one after another. The LM Studio account page says how to keep both models loaded when it serves both.
+- **Test Connection with a local server** now waits up to 90 seconds, time for the server to load a large model first.
+- **Long answers from a model** were cut off after 60 seconds, whatever the task allowed (a New memories split allows 3 minutes). They now get the task's full time.
+- **LM Studio's embedding model in Settings:** Settings ▸ AI ▸ Features ▸ Search index now suggests Qwen3-Embedding by LM Studio's own name for it, `text-embedding-qwen3-embedding-0.6b`, instead of Ollama's, which LM Studio doesn't know. Funes has now measured LM Studio's build: its search results are within noise of Ollama's, and it uses the same thresholds.
+
 ## [0.6.1] - 2026-12-11
 
 ### Added

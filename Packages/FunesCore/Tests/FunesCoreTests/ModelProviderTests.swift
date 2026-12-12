@@ -42,6 +42,108 @@ import Testing
         #expect(client.locality == .cloud)
     }
 
+    // MARK: LM Studio's one model at a time (spike results, Phase 6c.1, 12 Dec 2026)
+
+    /// LM Studio's answer when a request for another model aborted this one's load, as it sends it.
+    static var abortedLoad: StubURLProtocol.Reply {
+        .json(["error": ["message": "Failed to load model \"qwen/qwen4-35b-a3b\". Error: Engine protocol startup was aborted.",
+                         "type": "invalid_request_error", "param": "model", "code": NSNull()]], status: 400)
+    }
+
+    @Test func aLocalServersAbortedModelLoadIsRetried() async throws {
+        let calls = Mutex(0)
+        let stub = StubURLProtocol.Session { _ in
+            calls.withLock { $0 += 1; return $0 } < 3 ? Self.abortedLoad : .json(Self.openAICompletion)
+        }
+        let client = try OpenAICompatibleClient(endpoint: ModelSwitchGateTests.endpoint(), model: "qwen/qwen4-35b-a3b", apiKey: nil, session: stub.session)
+        let (answer, usage) = try await HTTPClient.$abortedLoadRetryDelays.withValue([.zero, .zero]) {
+            try await client.generate(Self.request)
+        }
+        #expect(answer == Answer(title: "Hello") && usage.requests == 1)
+        #expect(stub.requests.count == 3)
+        // The embedder goes through the same client.
+        let embedCalls = Mutex(0)
+        let embedStub = StubURLProtocol.Session { _ in
+            // The embeddings endpoint's shape and words for it.
+            embedCalls.withLock { $0 += 1; return $0 } < 2
+                ? .json(["error": "Failed to load model \"text-embedding-qwen3-embedding-0.6b\". Error: Operation canceled."], status: 400)
+                : .json(["data": [["index": 0, "embedding": [Float](repeating: 0.1, count: 1024)]]])
+        }
+        let embedder = try OpenAICompatibleEmbedder(endpoint: ModelSwitchGateTests.endpoint(), model: "text-embedding-qwen3-embedding-0.6b", apiKey: nil,
+                                                    session: embedStub.session)
+        let vectors = try await HTTPClient.$abortedLoadRetryDelays.withValue([.zero, .zero]) { try await embedder.embed(["note"], as: .document) }
+        #expect(vectors.count == 1 && embedStub.requests.count == 2)
+        // A request that waited in LM Studio's queue while another model's request unloaded its model.
+        let queued = Mutex(0)
+        let queueStub = StubURLProtocol.Session { _ in
+            queued.withLock { $0 += 1; return $0 } < 2
+                ? .json(["error": "Model was unloaded while the request was still in queue.."], status: 400)
+                : .json(["data": [["index": 0, "embedding": [Float](repeating: 0.1, count: 1024)]]])
+        }
+        let queuedEmbedder = try OpenAICompatibleEmbedder(endpoint: ModelSwitchGateTests.endpoint(), model: "text-embedding-qwen3-embedding-0.6b",
+                                                          apiKey: nil, session: queueStub.session)
+        _ = try await HTTPClient.$abortedLoadRetryDelays.withValue([.zero, .zero]) { try await queuedEmbedder.embed(["note"], as: .document) }
+        #expect(queueStub.requests.count == 2)
+    }
+
+    @Test func anAbortedLoadIsRetriedTwiceAtMostAndNeverForTheCloud() async throws {
+        let local = StubURLProtocol.Session { _ in Self.abortedLoad }
+        let client = try OpenAICompatibleClient(endpoint: ModelSwitchGateTests.endpoint(), model: "m", apiKey: nil, session: local.session)
+        await #expect(throws: ProviderError.server(status: 400)) {
+            try await HTTPClient.$abortedLoadRetryDelays.withValue([.zero, .zero]) { try await client.generate(Self.request) }
+        }
+        #expect(local.requests.count == 3)
+        // A cloud endpoint's 400 is its answer, whatever it says.
+        let cloud = StubURLProtocol.Session { _ in Self.abortedLoad }
+        let openAI = try OpenAICompatibleClient(endpoint: .openAI(), model: "m", apiKey: "k", session: cloud.session)
+        await #expect(throws: ProviderError.server(status: 400)) { try await openAI.generate(Self.request) }
+        #expect(cloud.requests.count == 1)
+        // Any other 400 isn't retried: a model that can't chat, a bad request, a load that failed for good.
+        for message in ["Model is not an LLM", "Failed to load model \"x\". Error: not enough memory",
+                        "The request was aborted", "Operation canceled"] {
+            let other = StubURLProtocol.Session { _ in .json(["error": ["message": message]], status: 400) }
+            let c = try OpenAICompatibleClient(endpoint: ModelSwitchGateTests.endpoint(), model: "m", apiKey: nil, session: other.session)
+            await #expect(throws: ProviderError.server(status: 400)) { try await c.generate(Self.request) }
+            #expect(other.requests.count == 1, "\(message)")
+        }
+    }
+
+    @Test func aRetryWaitsAndStopsWhenCancelled() async throws {
+        let stub = StubURLProtocol.Session { _ in Self.abortedLoad }
+        let client = try OpenAICompatibleClient(endpoint: ModelSwitchGateTests.endpoint(), model: "m", apiKey: nil, session: stub.session)
+        let task = Task {
+            try await HTTPClient.$abortedLoadRetryDelays.withValue([.seconds(30), .seconds(30)]) { try await client.generate(Self.request) }
+        }
+        // Cancel once the first answer is in and the client sleeps before its retry, not while URLSession waits.
+        while stub.answers == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(100))
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(stub.requests.count == 1)
+    }
+
+    @Test func testConnectionGivesALocalServerTimeToLoadTheModel() async throws {
+        #expect(ModelRouter.testConnectionTimeout(.localServer) == .seconds(90))
+        // URLSession's own 60 s inactivity limit would cut a non-streamed answer short before the caller's timeout.
+        let stub = StubURLProtocol.Session { req in req.url.path.hasSuffix("/models") ? .json(["data": []]) : .json(Self.openAICompletion) }
+        let client = try OpenAICompatibleClient(endpoint: ModelSwitchGateTests.endpoint(), model: "m", apiKey: nil, session: stub.session)
+        _ = try await client.generate(Self.request)
+        _ = try await client.listModels()
+        #expect(stub.requests.first?.timeout == HTTPClient.bodyRequestTimeout && HTTPClient.bodyRequestTimeout > 180)
+        #expect(stub.requests.last?.timeout == 60)
+        #expect(ModelRouter.testConnectionTimeout(.cloud) == .seconds(20))
+        #expect(ModelRouter.testConnectionTimeout(.onDevice) == .seconds(20))
+    }
+
+    @Test func anAccountMixesEmbeddingsAndChat() {
+        let index = AccountUse.secondIndex(model: "text-embedding-qwen3-embedding-0.6b")
+        #expect(AccountUse.mixesEmbeddingsAndChat([index, .job(.newMemories, model: "qwen/qwen4-35b-a3b", follows: false)]))
+        #expect(AccountUse.mixesEmbeddingsAndChat([.facts(model: "m"), index]))
+        #expect(!AccountUse.mixesEmbeddingsAndChat([index]))
+        #expect(!AccountUse.mixesEmbeddingsAndChat([.job(.newMemories, model: "m", follows: false), .facts(model: "m")]))
+        #expect(!AccountUse.mixesEmbeddingsAndChat([]))
+    }
+
     @Test func openAIModelListAndRefusal() async throws {
         let stub = StubURLProtocol.Session { req in
             req.url.path.hasSuffix("/models")

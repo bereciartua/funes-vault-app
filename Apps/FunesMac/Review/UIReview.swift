@@ -510,6 +510,12 @@ final class UIReview: NSObject, NSApplicationDelegate {
             await show(.searchAnswers, "ai-features-search-answers-unresolved")
             await show(.account("lmstudio"), "ai-accounts-no-models")
             await show(SettingsDestination(.accounts), "ai-accounts-local-servers")
+            // LM Studio serving both the second index and a chat job: its page says how to keep both models loaded.
+            ai.upsert(AIAccount(endpoint: .lmStudio(), name: "LM Studio", models: ["qwen/qwen4-35b-a3b"]))
+            ai.setChoice(.model(ModelChoice(account: "lmstudio", model: "qwen/qwen4-35b-a3b")), for: .searchAnswers)
+            ai.setEmbedding(EmbeddingChoice(provider: "lmstudio", model: "text-embedding-qwen3-embedding-0.6b"))
+            await show(.account("lmstudio"), "ai-accounts-lmstudio-two-models")
+            ai.setEmbedding(nil)
             ai.setChoice(answers, for: .searchAnswers)
             ai.removeAccount("lmstudio")
             // A second index (task 6c.3), starting its first pass.
