@@ -22,7 +22,7 @@ enum ProviderText {
         case .server(let status)?: String(localized: "The provider answered with an error (\(status)).")
         case .invalidOutput?: String(localized: "The model's answer wasn't usable. Try another model.")
         case .refused?: String(localized: "The model declined.")
-        case .timeout?: String(localized: "No answer within 20 seconds.")
+        case .timeout?: String(localized: "No answer in time.")
         case .insecureEndpoint?: String(localized: "Cloud providers need an https:// address.")
         case .unavailable?: String(localized: "Check the address and the key.")
         case .blocked?: String(localized: "Funes didn't send it: it looked like a secret, or was above the cloud limit.")

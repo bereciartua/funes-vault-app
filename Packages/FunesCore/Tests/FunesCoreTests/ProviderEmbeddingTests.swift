@@ -109,6 +109,8 @@ final class TranslatingEmbedder: EmbeddingProvider {
         #expect(e.model == .uncalibrated(id: "ollama/mxbai-embed-large", dimensions: 1024) && !e.model.isCalibrated)
         #expect(EmbeddingCatalog.lookup("Qwen/Qwen3-Embedding-0.6B")?.retrievalThreshold == 0.28)
         #expect(EmbeddingCatalog.lookup("qwen3-embedding:4b")?.retrievalThreshold == nil)
+        // LM Studio's name for Qwen's GGUF build gets the same built-in thresholds (spike results, Phase 6c.1).
+        #expect(EmbeddingCatalog.lookup("text-embedding-qwen3-embedding-0.6b") == EmbeddingCatalog.lookup("qwen3-embedding:0.6b"))
         #expect(EmbeddingCatalog.lookup("openai/text-embedding-3-large")?.dimensions == 3072)
         for name in ["qwen3-embedding:0.6b", "nomic-embed-text", "mxbai-embed-large", "bge-m3", "text-embedding-3-small"] {
             #expect(EmbeddingCatalog.isEmbeddingModel(name), "\(name)")
@@ -433,12 +435,45 @@ func liveOpenAIEmbeddings() async throws {
     #expect(try v.count("SELECT count(*) FROM embedding WHERE model_id = 'openai/text-embedding-3-small' AND dims = 1536") == 9)
 }
 
+/// Settings suggests the measured Qwen3 under the name each local server gives it (both for another server), and OpenAI's
+/// for a cloud endpoint.
+@Test func embeddingSuggestionsUseEachServersModelName() throws {
+    #expect(EmbeddingCatalog.suggestions(for: .ollama()) == ["qwen3-embedding:0.6b"])
+    #expect(EmbeddingCatalog.suggestions(for: .lmStudio()) == ["text-embedding-qwen3-embedding-0.6b"])
+    var moved = ProviderEndpoint.lmStudio()
+    moved.baseURL = URL(string: "http://192.168.1.20:1235/v1")!
+    #expect(EmbeddingCatalog.suggestions(for: moved) == ["text-embedding-qwen3-embedding-0.6b"])
+    let custom = ProviderEndpoint(id: "custom-ab12cd34", kind: .openAICompatible, baseURL: URL(string: "http://127.0.0.1:8080/v1")!)
+    #expect(EmbeddingCatalog.suggestions(for: custom) == ["qwen3-embedding:0.6b", "text-embedding-qwen3-embedding-0.6b"])
+    #expect(EmbeddingCatalog.suggestions(for: .openAI()) == ["text-embedding-3-small", "text-embedding-3-large"])
+    var marked = custom
+    marked.markedCloud = true
+    #expect(EmbeddingCatalog.suggestions(for: marked) == ["text-embedding-3-small", "text-embedding-3-large"])
+    for name in EmbeddingCatalog.suggestions(for: custom) {
+        #expect(EmbeddingCatalog.lookup(name)?.retrievalThreshold == 0.28, "\(name)")
+    }
+}
+
 /// Calibrate against a running Ollama with `qwen3-embedding:0.6b` (FUNES_LIVE_OLLAMA=1; off in test.sh
 /// and CI): its GGUF build should land near the built-in thresholds, measured on the Hugging Face
 /// weights. FUNES_LIVE_OUT=<file> also writes what it measured.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["FUNES_LIVE_OLLAMA"] == "1"))
 func liveOllamaQwen3Calibration() async throws {
-    let e = try OpenAICompatibleEmbedder(endpoint: .ollama(), model: "qwen3-embedding:0.6b", apiKey: nil)
+    try await liveQwen3Calibration(endpoint: .ollama(), model: "qwen3-embedding:0.6b")
+}
+
+/// The same against a running LM Studio with Qwen's own GGUF build (Q8_0), which LM Studio serves as
+/// `text-embedding-qwen3-embedding-0.6b` (FUNES_LIVE_LMSTUDIO=1; FUNES_LMSTUDIO_BASE for a server
+/// that isn't on the preset's port).
+@Test(.enabled(if: ProcessInfo.processInfo.environment["FUNES_LIVE_LMSTUDIO"] == "1"))
+func liveLMStudioQwen3Calibration() async throws {
+    var endpoint = ProviderEndpoint.lmStudio()
+    if let base = ProcessInfo.processInfo.environment["FUNES_LMSTUDIO_BASE"].flatMap(URL.init(string:)) { endpoint.baseURL = base }
+    try await liveQwen3Calibration(endpoint: endpoint, model: "text-embedding-qwen3-embedding-0.6b")
+}
+
+private func liveQwen3Calibration(endpoint: ProviderEndpoint, model: String) async throws {
+    let e = try OpenAICompatibleEmbedder(endpoint: endpoint, model: model, apiKey: nil)
     let (info, usage) = try await EmbeddingCalibration.run(e)
     if let out = ProcessInfo.processInfo.environment["FUNES_LIVE_OUT"] {
         let text = "dims \(info.dimensions) vault \(info.vaultThreshold) retrieval \(info.retrievalThreshold) tokens \(usage.inputTokens)\n"

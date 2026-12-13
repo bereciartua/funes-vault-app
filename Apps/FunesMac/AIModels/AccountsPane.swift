@@ -494,6 +494,16 @@ struct APIAccountPage: View {
 
     private var settings: ModelSettings { model.modelSettings }
 
+    /// An LM Studio account that serves both the search index and chat (`AccountUse.mixesEmbeddingsAndChat`).
+    private var swapsModels: Bool {
+        guard account.endpoint.id == ProviderEndpoint.lmStudio().id else { return false }
+        let uses = settings.usedBy(account.id).filter { use in
+            if case .job(.searchAnswers, _, _) = use { return settings.searchAnswersOn }
+            return true
+        }
+        return AccountUse.mixesEmbeddingsAndChat(uses)
+    }
+
     var body: some View {
         Form {
             Section {
@@ -545,6 +555,11 @@ struct APIAccountPage: View {
             ModelListSection(model: model, id: account.id, load: { [account, settings] in try await Self.listModels(account, settings) },
                              caption: String(localized: "Chat models, for New memories, the tidy-up and search answers. Embedding models are chosen in Features ▸ Search index."))
             UsedBySection(model: model, id: account.id)
+            if swapsModels {
+                Section {
+                    WarningLabel(text: String(localized: "LM Studio keeps one model loaded at a time unless you change it, so using it for the search index and for chat makes it reload a model at each switch, which can take many seconds with a large model. In LM Studio's server settings, turn off Only Keep Last JIT Loaded Model, or load both models in LM Studio yourself."))
+                }
+            }
             TestSection(model: model, id: account.id)
             UsageSection(model: model, id: account.id)
             Section {

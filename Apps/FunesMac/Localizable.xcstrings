@@ -5171,6 +5171,9 @@
     "LM Studio" : {
 
     },
+    "LM Studio keeps one model loaded at a time unless you change it, so using it for the search index and for chat makes it reload a model at each switch, which can take many seconds with a large model. In LM Studio's server settings, turn off Only Keep Last JIT Loaded Model, or load both models in LM Studio yourself." : {
+
+    },
     "Languages" : {
 
     },
@@ -5878,10 +5881,10 @@
         }
       }
     },
-    "No answer within 10 seconds. Is the tunnel running?" : {
+    "No answer in time." : {
 
     },
-    "No answer within 20 seconds." : {
+    "No answer within 10 seconds. Is the tunnel running?" : {
 
     },
     "No answer." : {

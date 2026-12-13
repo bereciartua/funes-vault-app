@@ -543,10 +543,18 @@ extension ModelRouter {
     /// user's names, descriptions or custom categories (PR #3 review 4304236136).
     public static var testCategories: [MemoryCategory] { MemoryCategory.builtins }
 
+    /// Test Connection's timeout when the caller gives none: the generation timeout, or for a local server 90 s, room
+    /// for it to load the model first (LM Studio took 16–27 s to load a 35B model on demand; spike results, Phase 6c.1).
+    public static func testConnectionTimeout(_ locality: Locality) -> Duration {
+        locality == .localServer ? .seconds(90) : .seconds(20)
+    }
+
     /// One tiny classification with `provider`, through the same guardrails as every call, within
-    /// the generation timeout (Settings ▸ AI ▸ Models & Accounts ▸ Test Connection). Throws the provider's error.
+    /// `timeout` (`testConnectionTimeout` by default) (Settings ▸ AI ▸ Models & Accounts ▸ Test Connection). Throws the
+    /// provider's error.
     public static func testConnection(_ provider: any GenerationProvider,
-                                      timeout: Duration = .seconds(20)) async throws -> CaptureProposal {
+                                      timeout: Duration? = nil) async throws -> CaptureProposal {
+        let timeout = timeout ?? testConnectionTimeout(provider.locality)
         let request = ClassificationPrompt.request(testNote, categories: testCategories)
         let (output, _) = try await send(request, items: [ModelItem(testNote, sensitivity: .public)], to: provider,
                                          cloudLimit: .upTo(.public), timeout: timeout)

@@ -4,6 +4,15 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-12
+
+### Fixed
+
+- **LM Studio with two models:** LM Studio keeps one model loaded at a time unless you change it, and dropped a request when Funes asked for its other model at the same moment (the search index's embedding model and a chat model). Funes now retries such a request, and while the server keeps doing it, sends its requests for different models one after another. The LM Studio account page says how to keep both models loaded when it serves both.
+- **Test Connection with a local server** now waits up to 90 seconds, time for the server to load a large model first.
+- **Long answers from a model** were cut off after 60 seconds, whatever the task allowed (a New memories split allows 3 minutes). They now get the task's full time.
+- **LM Studio's embedding model in Settings:** Settings ▸ AI ▸ Features ▸ Search index now suggests Qwen3-Embedding by LM Studio's own name for it, `text-embedding-qwen3-embedding-0.6b`, instead of Ollama's, which LM Studio doesn't know. Funes has now measured LM Studio's build: its search results are within noise of Ollama's, and it uses the same thresholds.
+
 ## [0.6.1] - 2026-12-11
 
 ### Added
@@ -414,7 +423,8 @@ The first public preview of Funes Vault for the Mac: a menu bar app that keeps y
 - **Licences in the app**: the bundled embedding model ships inside the app with its MIT licence, and the app includes the licence texts of GRDB.swift, Sparkle and the model alongside its own `LICENSE` and `NOTICE`.
 - **Open source**: the code, the product definition in `spec/`, and the tests are public under the Apache License 2.0. See [Testing](docs/TESTING.md) for what has been checked.
 
-[Unreleased]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/bereciartua/funes-vault-app/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/bereciartua/funes-vault-app/compare/v0.5.1...v0.5.2

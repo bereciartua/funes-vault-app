@@ -4,6 +4,7 @@ Usage (from spikes/embeddings):
   .venv/bin/python -I bench6c.py tokens                      # input size, for cloud cost estimates
   .venv/bin/python -I bench6c.py embed bge-small nomic-v1.5  # writes vectors6c/<model>/
   .venv/bin/python -I bench6c.py score nomic-v1.5 me5-small  # markdown report on stdout
+  .venv/bin/python -I bench6c.py compare ollama-qwen3-0.6b lmstudio-qwen3-0.6b  # two builds' vectors
 
 Cloud models read their key from the environment (OPENAI_API_KEY, GEMINI_API_KEY) and send only
 the synthetic fixtures. Scoring mirrors FunesCore's SearchService.rank: FTS5 porter BM25 divided
@@ -31,6 +32,8 @@ CLOUD_LIMIT = "internal"  # the recommended default
 
 QWEN_TASK = "Given a task that an AI assistant received, retrieve the user's personal notes that help with the task"
 BGE_Q = "Represent this sentence for searching relevant passages: "
+# LM Studio's server: 1234 unless its Developer settings say otherwise (LMSTUDIO_BASE).
+LMSTUDIO = {"base": os.environ.get("LMSTUDIO_BASE", "http://127.0.0.1:1234/v1"), "key": None}
 MODELS = {
     # name: (backend, model id, query prefix, document prefix, options)
     "bge-small": ("st", "BAAI/bge-small-en-v1.5", BGE_Q, "", {}),
@@ -41,6 +44,9 @@ MODELS = {
     "oai-3-small": ("openai", "text-embedding-3-small", "", "", {"base": "https://api.openai.com/v1", "key": "OPENAI_API_KEY"}),
     "oai-3-large": ("openai", "text-embedding-3-large", "", "", {"base": "https://api.openai.com/v1", "key": "OPENAI_API_KEY"}),
     "ollama-qwen3-0.6b": ("openai", "qwen3-embedding:0.6b", f"Instruct: {QWEN_TASK}\nQuery:", "", {"base": "http://127.0.0.1:11434/v1", "key": None}),
+    "lmstudio-qwen3-0.6b": ("openai", "text-embedding-qwen3-embedding-0.6b", f"Instruct: {QWEN_TASK}\nQuery:", "", LMSTUDIO),
+    "lmstudio-nomic-v1.5": ("openai", "text-embedding-nomic-embed-text-v1.5", "search_query: ", "search_document: ", LMSTUDIO),
+    "lmstudio-nomic-v1.5-noprefix": ("openai", "text-embedding-nomic-embed-text-v1.5", "", "", LMSTUDIO),
     "gemini-001": ("openai", "gemini-embedding-001", "", "", {"base": "https://generativelanguage.googleapis.com/v1beta/openai", "key": "GEMINI_API_KEY"}),
     "gemini-001-task": ("gemini", "gemini-embedding-001", "RETRIEVAL_QUERY", "RETRIEVAL_DOCUMENT", {"key": "GEMINI_API_KEY"}),
 }
@@ -401,6 +407,19 @@ def score(names):
         print(f"| {label} | " + " | ".join(f"{summary[(label, c, q)]['r5']:.2f} ({summary[(label, c, q)]['sub']:.2f})" for c, q in scenarios) + " |")
 
 
+def compare(names):
+    """Cosine between two models' vectors of the same texts (two builds of one model), per set."""
+    a, b = names
+    _, va = load_vecs(a)
+    _, vb = load_vecs(b)
+    print(f"## {a} vs {b}: cosine of the same text's vectors\n")
+    print("| Set | Texts | Min | Median |")
+    print("|---|---|---|---|")
+    for k in sorted(va):
+        c = (va[k] * vb[k]).sum(1)  # both L2-normalized
+        print(f"| {k} | {len(c)} | {c.min():.4f} | {np.median(c):.4f} |")
+
+
 if __name__ == "__main__":
     cmd, *args = sys.argv[1:]
-    {"embed": embed, "score": score, "tokens": lambda _: tokens()}[cmd](args)
+    {"embed": embed, "score": score, "compare": compare, "tokens": lambda _: tokens()}[cmd](args)

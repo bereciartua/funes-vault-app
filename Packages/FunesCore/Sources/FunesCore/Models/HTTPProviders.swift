@@ -95,13 +95,69 @@ struct HTTPClient: Sendable {
         self.locality = locality
     }
 
+    /// How long to wait before each retry of a request whose model load a local server aborted (`abortedLoad`).
+    @TaskLocal static var abortedLoadRetryDelays: [Duration] = [.seconds(1), .seconds(2)]
+
+    /// LM Studio's answer to a request whose model it dropped because a request for another model came in, as its
+    /// default settings keep one model loaded on demand at a time (spike results, Phase 6c.1, 12 Dec 2026): `400`
+    /// with "Failed to load model … Error: Engine protocol startup was aborted." or "… Error: Operation canceled."
+    /// (the load was cut short), or "Model was unloaded while the request was still in queue." (it had loaded, and
+    /// the request waited behind others). Chat completions say it as `{"error": {"message": …}}`, embeddings as
+    /// `{"error": "…"}`. The same request succeeds once the other load is done.
+    static func abortedLoad(status: Int, body: Data) -> Bool {
+        guard status == 400, let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let message = (object["error"] as? String) ?? (object["error"] as? [String: Any])?["message"] as? String else {
+            return false
+        }
+        if message.hasPrefix("Model was unloaded while the request was still in queue") { return true }
+        return message.hasPrefix("Failed to load model")
+            && ["was aborted", "Operation canceled", "Operation cancelled"].contains { message.contains($0) }
+    }
+
+    /// URLSession's inactivity limit for a request that carries a body (a chat completion or an embedding): longer than
+    /// any caller's timeout (a split's 180 s), which governs. A non-streamed answer sends nothing until it's done, and
+    /// the 60 s default cut short a local model's long answer (spike results, Phase 6c.1).
+    static let bodyRequestTimeout: TimeInterval = 300
+
+    /// Sends one request. A local server's request whose model it dropped for another (`abortedLoad`) is retried, at
+    /// most twice (`abortedLoadRetryDelays`), within the caller's timeout; a cloud endpoint's answers are never retried here.
+    /// A local server's requests go through its `ModelSwitchGate`, which makes those for different models take turns
+    /// while it has been dropping them.
     func send(_ path: String, method: String = "POST", headers: [String: String], body: [String: Any]?) async throws -> [String: Any] {
+        let local = locality != .cloud
+        var delays = local ? Self.abortedLoadRetryDelays : []
+        let model = local ? body?["model"] as? String : nil
+        let gate = model.map { _ in ModelSwitchGate.gate(ModelSwitchGate.key(for: endpoint.baseURL)) }
+        while true {
+            if let gate, let model { try await gate.enter(model) }
+            let outcome: Result<[String: Any], any Error>
+            do {
+                outcome = .success(try await sendOnce(path, method: method, headers: headers, body: body))
+            } catch {
+                outcome = .failure(error)
+            }
+            if let gate, let model { await gate.leave(model) }
+            switch outcome {
+            case let .success(object): return object
+            case let .failure(error) where error is AbortedLoad:
+                await gate?.dropped()
+                guard !delays.isEmpty else { throw ProviderError.server(status: 400) }
+                try await Task.sleep(for: delays.removeFirst())
+            case let .failure(error): throw error
+            }
+        }
+    }
+
+    private enum AbortedLoad: Error { case error }
+
+    private func sendOnce(_ path: String, method: String, headers: [String: String], body: [String: Any]?) async throws -> [String: Any] {
         var request = URLRequest(url: endpoint.baseURL.appending(path: path))
         request.httpMethod = method
         for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONWriter.data(body)
+            request.timeoutInterval = Self.bodyRequestTimeout
         }
         let data: Data, response: URLResponse
         do {
@@ -117,6 +173,7 @@ struct HTTPClient: Sendable {
         case 401, 403: throw ProviderError.unauthorized
         case 429:
             throw ProviderError.rateLimited(retryAfter: http.value(forHTTPHeaderField: "retry-after").flatMap(TimeInterval.init))
+        case 400 where locality != .cloud && Self.abortedLoad(status: 400, body: data): throw AbortedLoad.error
         default: throw ProviderError.server(status: http.statusCode)
         }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ProviderError.invalidOutput }

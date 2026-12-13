@@ -263,6 +263,18 @@ public enum AccountUse: Hashable, Sendable {
     case facts(model: String)
 }
 
+extension AccountUse {
+    /// Whether one account serves both the second index (an embedding model) and a chat model. LM Studio, by
+    /// default, keeps one model it loads on demand at a time ("Only Keep Last JIT Loaded Model"), so such an
+    /// account swaps the two at every switch, and a request that arrives while the other loads aborts that load
+    /// (spike results, Phase 6c.1, 12 Dec 2026). Its account page says how to avoid it.
+    public static func mixesEmbeddingsAndChat(_ uses: [AccountUse]) -> Bool {
+        let embeds = uses.contains { if case .secondIndex = $0 { true } else { false } }
+        let chats = uses.contains { if case .secondIndex = $0 { false } else { true } }
+        return embeds && chats
+    }
+}
+
 /// When to ask an account or plan again which models it offers (ADR-0030, amended 2026-11-24): stamped only when it
 /// answered, so a failure, a cancelled request or a missing key is retried at the next opening; asked again after
 /// `interval`, or at once when its connection (address, key) changes.

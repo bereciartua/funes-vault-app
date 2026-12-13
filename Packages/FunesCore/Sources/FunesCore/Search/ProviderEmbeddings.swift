@@ -59,9 +59,17 @@ public enum EmbeddingCatalog {
     }
 
     /// The suggestions Settings offers for a provider: OpenAI's for a cloud endpoint, Qwen3 for a
-    /// local server.
-    public static func suggestions(cloud: Bool) -> [String] {
-        cloud ? ["text-embedding-3-small", "text-embedding-3-large"] : ["qwen3-embedding:0.6b"]
+    /// local server, under the name that server gives it: LM Studio serves Qwen's own GGUF build as
+    /// `text-embedding-qwen3-embedding-0.6b`, Ollama as `qwen3-embedding:0.6b` (spike results,
+    /// Phase 6c.1: both score as the Hugging Face weights). Any other local server may be either.
+    public static func suggestions(for endpoint: ProviderEndpoint) -> [String] {
+        if endpoint.locality() == .cloud { return ["text-embedding-3-small", "text-embedding-3-large"] }
+        let ollama = "qwen3-embedding:0.6b", lmStudio = "text-embedding-qwen3-embedding-0.6b"
+        switch endpoint.id {
+        case ProviderEndpoint.ollama().id: return [ollama]
+        case ProviderEndpoint.lmStudio().id: return [lmStudio]
+        default: return [ollama, lmStudio]
+        }
     }
 }
 
