@@ -4,6 +4,8 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-12
+
 ### Fixed
 
 - **LM Studio with two models:** LM Studio keeps one model loaded at a time unless you change it, and dropped a request when Funes asked for its other model at the same moment (the search index's embedding model and a chat model). Funes now retries such a request, and while the server keeps doing it, sends its requests for different models one after another. The LM Studio account page says how to keep both models loaded when it serves both.
@@ -421,7 +423,8 @@ The first public preview of Funes Vault for the Mac: a menu bar app that keeps y
 - **Licences in the app**: the bundled embedding model ships inside the app with its MIT licence, and the app includes the licence texts of GRDB.swift, Sparkle and the model alongside its own `LICENSE` and `NOTICE`.
 - **Open source**: the code, the product definition in `spec/`, and the tests are public under the Apache License 2.0. See [Testing](docs/TESTING.md) for what has been checked.
 
-[Unreleased]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/bereciartua/funes-vault-app/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/bereciartua/funes-vault-app/compare/v0.5.1...v0.5.2
