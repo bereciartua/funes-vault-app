@@ -47,7 +47,8 @@ VARIANTS = {"A": ("fA", False), "A+": ("fA", True), "B": ("fB", True), "C": ("fC
 EXTRACTORS = ["claude-haiku", "claude-opus", "codex-terra", "codex-sol"]
 PROVIDER_KW = {"codex-terra": ("codex", {"model": "gpt-5.6-terra"}), "codex-sol": ("codex", {"model": "gpt-6-sol"}), "codex": ("codex", {"model": "gpt-6-luna"}),
                "codex-luna-medium": ("codex", {"model": "gpt-6-luna", "effort": "medium"}),
-               "claude-haiku": ("claude", {"model": "haiku"}), "claude-opus": ("claude", {"model": "opus"})}
+               "claude-haiku": ("claude", {"model": "haiku"}), "claude-opus": ("claude", {"model": "opus"}),
+               "lmstudio": ("lmstudio", {})}
 LOCK = threading.Lock()
 
 

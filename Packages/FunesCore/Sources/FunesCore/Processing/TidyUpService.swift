@@ -423,7 +423,7 @@ public struct TidyUpService: Sendable {
             case .unauthorized: Stop(code: "unauthorized")
             case .unavailable: Stop(code: "unavailable")
             case .blocked: Stop(code: "blocked")
-            case .server, .transport, .invalidOutput, .refused: Stop(code: "provider_failed", transient: true)
+            case .server, .transport, .invalidOutput, .outputLimit, .refused: Stop(code: "provider_failed", transient: true)
             case .insecureEndpoint: Stop(code: "provider_failed")
             }
         }

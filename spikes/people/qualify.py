@@ -583,7 +583,7 @@ def run_problems(manifests, model, group, record=None, dirs=None):
 
 def reads_of(out_dir, model):
     """{read: dir} for every gate run of the model (`*-gates-r<N>`): all of them, r1 to rN with none missing or twice."""
-    model_id = model.split("/", 1)[1]
+    model_id = model.split("/", 1)[1].replace("/", "_")      # the harness writes a model's "/" as "_" in its label
     found = {}
     for d in sorted(Path(out_dir).iterdir()):
         mm = re.search(r"-gates-(r\d+)$", d.name)

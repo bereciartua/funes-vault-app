@@ -1,0 +1,34 @@
+{
+  "answerPromptVersion" : "a13e2-3",
+  "cached" : 48,
+  "calls" : 75,
+  "commit" : "2bad7125085b764e771427442c6e0c374bfb792e",
+  "date" : "2026-12-13T06:58:24Z",
+  "dirty" : true,
+  "engine" : {
+    "model" : "qwen\/qwen4-35b-a3b",
+    "provider" : "lmstudio"
+  },
+  "factsPromptVersions" : {
+    "people" : "b08af3894f34",
+    "work" : "22d054884a30"
+  },
+  "gate" : "spikeg",
+  "mode" : "live",
+  "modelsReported" : [
+
+  ],
+  "options" : {
+    "engine" : "lmstudio",
+    "gate" : "spikeg"
+  },
+  "records" : {
+    "astra-F.jsonl" : "2e931a9b6bf5eb32fdc392fdded7b268f443e0f1ac86dd3f31c81124b150169e",
+    "astra-P.jsonl" : "41f343bea48e7403d711189edde4a00dc28edef1abe3085b5fccdcad94ad6761",
+    "main-F.jsonl" : "72454aaa51ea726f8b8fb2ecd6367bdb0655875af77766f4783946a74b7a5228",
+    "main-P.jsonl" : "551c69d6b3c19b16cda7dc30cfa007429c3e64405d61bffdc6e60c7ce9d0a4fb"
+  },
+  "registryVersion" : "v1-8338de9d268e",
+  "responsesWithoutModel" : 123,
+  "uncached" : 0
+}

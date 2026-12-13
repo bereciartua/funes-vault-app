@@ -119,6 +119,7 @@ public struct NewMemoryProcessor: Sendable {
         // A CLI run that tried to use a tool is blocked, and reads as unavailable.
         case .unavailable: "unavailable"
         case .invalidOutput: "invalid_output"
+        case .outputLimit: "output_limit"
         case .refused: "refused"
         default: "provider_failed"
         }

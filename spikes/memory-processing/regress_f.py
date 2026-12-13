@@ -11,7 +11,7 @@ from pathlib import Path
 from compare_sets import numbers
 
 HERE = Path(__file__).resolve().parent
-MODELS = ["claude-haiku", "claude-opus", "codex-terra", "codex-sol"]
+MODELS = ["claude-haiku", "claude-opus", "codex-terra", "codex-sol", "lmstudio"]
 VARIANTS = {"A": ("extract-v2", "decide-v2"), "B": ("extract-fB", "decide-fB"), "C": ("extract-fC", "decide-fC"),
             "B2": ("extract-fB2", "decide-fB2"), "C2": ("extract-fC2", "decide-fC2"),
             "C3": ("extract-fC3", "decide-fC3")}

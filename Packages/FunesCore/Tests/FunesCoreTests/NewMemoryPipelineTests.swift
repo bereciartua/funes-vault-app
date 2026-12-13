@@ -213,7 +213,7 @@ import Testing
         // The provider failing (down, a timeout, a blocked CLI run) does the same.
         let failing = P(extract: Self.threePieces)
         for (error, code) in [(ProviderError.server(status: 500), "provider_failed"), (.timeout, "timeout"),
-                              (.unavailable, "unavailable"), (.invalidOutput, "invalid_output")] {
+                              (.unavailable, "unavailable"), (.invalidOutput, "invalid_output"), (.outputLimit, "output_limit")] {
             failing.failure.withLock { $0 = error }
             let other = try await env.captures.capture(Self.threeClaims + " \(code)", now: t0)
             #expect(try await env.run(splittingProcessor(env.v, failing, onDevice: OnDevice())) == [.failed(code: code)])

@@ -158,6 +158,8 @@ public enum SearchAnswerError: Error, Sendable, Equatable {
     case timeout
     /// The model's answer couldn't be read.
     case invalidOutput
+    /// The model stopped at its output limit before the answer was complete.
+    case outputLimit
     /// No memory fits Apple on-device's window.
     case tooLongForOnDevice
     /// No model answers searches (rules only), or the provider failed.
@@ -180,6 +182,7 @@ public enum SearchAnswerError: Error, Sendable, Equatable {
         case .capReached: "cap_reached"
         case .timeout: "model_timeout"
         case .invalidOutput: "invalid_output"
+        case .outputLimit: "output_limit"
         case .tooLongForOnDevice: "too_long_for_on_device"
         case .vault: "vault_error"
         case .needsUpdate: "needs_update"
@@ -554,6 +557,7 @@ public final class SearchAnswerer: Sendable {
         case .capReached: .capReached
         case .timeout: .timeout
         case .invalidOutput: .invalidOutput
+        case .outputLimit: .outputLimit
         default: .provider(error)
         }
     }

@@ -154,9 +154,9 @@ import Testing
         #expect(try await client.listModels() == ["a-model", "b-model"])
         await #expect(throws: ProviderError.refused) { try await client.generate(Self.request) }
         #expect(stub.requests.allSatisfy { $0.headers["Authorization"] == nil })
-        // Other OpenAI-compatible servers keep `max_tokens`.
+        // Other OpenAI-compatible servers keep `max_tokens`; a local one gets room to reason (spike results, 13 Dec 2026).
         let chat = try #require(stub.requests.first { $0.url.path.hasSuffix("/chat/completions") })
-        #expect(chat.json["max_tokens"] as? Int == Self.request.maxOutputTokens && chat.json["max_completion_tokens"] == nil)
+        #expect(chat.json["max_tokens"] as? Int == OpenAICompatibleClient.localOutputTokens && chat.json["max_completion_tokens"] == nil)
         #expect(stub.requests.first?.url.absoluteString == "http://127.0.0.1:11434/v1/models")
         #expect(client.locality == .localServer)
     }
@@ -178,8 +178,65 @@ import Testing
         #expect(client.modelID == "claude-haiku-5-5" && client.locality == .cloud)
     }
 
+    // MARK: Cut-off answers and the model that answered (spike results, 13 Dec 2026)
+
+    @Test func aLocalServerGetsRoomToReasonAndTheCloudKeepsTheTasksLimit() async throws {
+        let stub = StubURLProtocol.Session { _ in .json(Self.openAICompletion) }
+        let local = try OpenAICompatibleClient(endpoint: ModelSwitchGateTests.endpoint(), model: "qwen/qwen4-35b-a3b", apiKey: nil,
+                                               session: stub.session)
+        let big = StructuredRequest<Answer>(instructions: "Be brief.", prompt: "<note>hi</note>", schema: Self.request.schema,
+                                            maxOutputTokens: 20_000)
+        _ = try await local.generate(Self.request)
+        _ = try await local.generate(big)
+        let marked = try OpenAICompatibleClient(endpoint: ProviderEndpoint(id: "proxy", kind: .openAICompatible,
+                                                                          baseURL: URL(string: "https://example.com/v1")!),
+                                                model: "m", apiKey: "k", session: stub.session)
+        _ = try await marked.generate(Self.request)
+        #expect(stub.requests.map { $0.json["max_tokens"] as? Int } == [OpenAICompatibleClient.localOutputTokens, 20_000,
+                                                                          Self.request.maxOutputTokens])
+    }
+
+    static func finished(_ content: Any, _ finish: String) -> StubURLProtocol.Reply {
+        .json(["choices": [["message": ["role": "assistant", "content": content], "finish_reason": finish]],
+               "usage": ["prompt_tokens": 12, "completion_tokens": 3]])
+    }
+
+    @Test func aCutOffAnswerIsAnOutputLimitAndACompleteOneIsKept() async throws {
+        for (reply, expected) in [(Self.finished(#"{"title": "Hel"#, "length"), ProviderError.outputLimit),
+                                  (Self.finished(NSNull(), "length"), .outputLimit),         // the reasoning used it all
+                                  (Self.finished(#"{"title": "Hel"#, "stop"), .invalidOutput)] {
+            let stub = StubURLProtocol.Session { _ in reply }
+            let client = try OpenAICompatibleClient(endpoint: ModelSwitchGateTests.endpoint(), model: "m", apiKey: nil, session: stub.session)
+            await #expect(throws: expected) { try await client.generate(Self.request) }
+        }
+        let complete = Self.finished(#"{"title": "Hello"}"#, "length")
+        let stub = StubURLProtocol.Session { _ in complete }
+        let client = try OpenAICompatibleClient(endpoint: ModelSwitchGateTests.endpoint(), model: "m", apiKey: nil, session: stub.session)
+        #expect(try await client.generate(Self.request).0 == Answer(title: "Hello"))
+    }
+
+    @Test func theModelThatAnsweredIsRecorded() async throws {
+        var completion = Self.openAICompletion
+        completion["model"] = "qwen/qwen4-35b-a3b"
+        let reply = StubURLProtocol.Reply.json(completion)
+        let stub = StubURLProtocol.Session { _ in reply }
+        let client = try OpenAICompatibleClient(endpoint: ModelSwitchGateTests.endpoint(), model: "qwen/qwen4-35b-a3b", apiKey: nil,
+                                                session: stub.session)
+        #expect(try await client.generate(Self.request).1.model == "qwen/qwen4-35b-a3b")
+        var message = Self.anthropicMessage
+        message["model"] = "claude-haiku-5-5-20261001"
+        let anthropicReply = StubURLProtocol.Reply.json(message)
+        let anthropic = StubURLProtocol.Session { _ in anthropicReply }
+        let claude = try AnthropicClient(apiKey: "k", session: anthropic.session)
+        #expect(try await claude.generate(Self.request).1.model == "claude-haiku-5-5-20261001")
+        // No model in the response: none recorded.
+        let bare = StubURLProtocol.Session { _ in .json(Self.openAICompletion) }
+        let openAI = try OpenAICompatibleClient(endpoint: .openAI(), model: "gpt-small", apiKey: "k", session: bare.session)
+        #expect(try await openAI.generate(Self.request).1.model == nil)
+    }
+
     @Test func anthropicRefusalsAndTruncation() async throws {
-        for (stop, error) in [("refusal", ProviderError.refused), ("max_tokens", .invalidOutput)] {
+        for (stop, error) in [("refusal", ProviderError.refused), ("max_tokens", .outputLimit)] {
             var body = Self.anthropicMessage
             body["stop_reason"] = stop
             let reply = StubURLProtocol.Reply.json(body)

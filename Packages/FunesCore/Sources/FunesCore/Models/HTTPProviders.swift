@@ -218,10 +218,21 @@ public struct OpenAICompatibleClient: GenerationProvider {
         http.endpoint.baseURL.host()?.lowercased() == "api.openai.com" ? "max_completion_tokens" : "max_tokens"
     }
 
+    /// The output limit a local server gets at least (spike results, 13 Dec 2026): a reasoning model (Qwen4 on LM Studio)
+    /// counts its reasoning against `max_tokens`, and the tasks' limits (512–4,096, sized for the answer alone) cut off
+    /// 2–4% of its answers. A local token costs nothing, and each task's timeout still bounds the wait; a model that
+    /// doesn't reason stops when its answer is done. Cloud endpoints keep the task's limit: their tokens are paid for.
+    public static let localOutputTokens = 16_384
+
+    /// The limit sent: the task's, or for a local server at least `localOutputTokens`.
+    func outputTokens(_ requested: Int) -> Int {
+        locality == .cloud ? requested : max(requested, Self.localOutputTokens)
+    }
+
     public func generate<T: Decodable & Sendable>(_ request: StructuredRequest<T>) async throws -> (T, ProviderUsage) {
         let body: [String: Any] = [
             "model": modelID,
-            maxTokensField: request.maxOutputTokens,
+            maxTokensField: outputTokens(request.maxOutputTokens),
             "messages": [["role": "system", "content": request.instructions], ["role": "user", "content": request.prompt]],
             "response_format": ["type": "json_schema",
                                 "json_schema": ["name": request.schemaName, "strict": true, "schema": request.schema.wire]],
@@ -230,11 +241,19 @@ public struct OpenAICompatibleClient: GenerationProvider {
         guard let choice = (response["choices"] as? [[String: Any]])?.first,
               let message = choice["message"] as? [String: Any] else { throw ProviderError.invalidOutput }
         if message["refusal"] is String { throw ProviderError.refused }
-        guard let content = message["content"] as? String else { throw ProviderError.invalidOutput }
+        // Stopped at the limit: an answer that still decodes is kept; one cut off says so, rather than "not the schema".
+        let cutOff = (choice["finish_reason"] as? String) == "length"
+        let decoded: T
+        do {
+            guard let content = message["content"] as? String else { throw ProviderError.invalidOutput }
+            decoded = try HTTPClient.decode(content, as: T.self)
+        } catch {
+            throw cutOff ? ProviderError.outputLimit : error
+        }
         let usage = response["usage"] as? [String: Any]
-        return (try HTTPClient.decode(content, as: T.self),
-                ProviderUsage(requests: 1, inputTokens: usage?["prompt_tokens"] as? Int ?? 0,
-                              outputTokens: usage?["completion_tokens"] as? Int ?? 0))
+        return (decoded, ProviderUsage(requests: 1, inputTokens: usage?["prompt_tokens"] as? Int ?? 0,
+                                       outputTokens: usage?["completion_tokens"] as? Int ?? 0,
+                                       model: response["model"] as? String))
     }
 
     /// `GET /models`: the provider's model ids, sorted.
@@ -341,7 +360,7 @@ public struct AnthropicClient: GenerationProvider {
         ]
         let response = try await http.send("messages", headers: headers, body: body)
         if (response["stop_reason"] as? String) == "refusal" { throw ProviderError.refused }
-        if (response["stop_reason"] as? String) == "max_tokens" { throw ProviderError.invalidOutput }
+        if (response["stop_reason"] as? String) == "max_tokens" { throw ProviderError.outputLimit }
         let blocks = (response["content"] as? [[String: Any]]) ?? []
         guard let text = blocks.first(where: { $0["type"] as? String == "text" })?["text"] as? String else {
             throw ProviderError.invalidOutput
@@ -349,7 +368,7 @@ public struct AnthropicClient: GenerationProvider {
         let usage = response["usage"] as? [String: Any]
         return (try HTTPClient.decode(text, as: T.self),
                 ProviderUsage(requests: 1, inputTokens: usage?["input_tokens"] as? Int ?? 0,
-                              outputTokens: usage?["output_tokens"] as? Int ?? 0))
+                              outputTokens: usage?["output_tokens"] as? Int ?? 0, model: response["model"] as? String))
     }
 
     /// `GET /models`: Claude model ids.

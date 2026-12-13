@@ -83,6 +83,7 @@ struct ProcessingBody: View {
             case "unauthorized": String(localized: "Check the provider's API key.")
             case "rate_limited": String(localized: "The provider is busy.")
             case "invalid_output": String(localized: "The model's answer wasn't usable.")
+            case "output_limit": String(localized: "The model's answer ran past its length limit.")
             case "no_pieces": String(localized: "Nothing usable came back.")
             default: String(localized: "The model failed.")
             }

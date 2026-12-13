@@ -63,7 +63,7 @@ def main():
             else:
                 r = provider.generate(b["instructions"], b["prompt"], b["schema"])
                 record.update(called=True, **{k: r.get(k) for k in ("ok", "errorKind", "error", "ms", "promptTokens",
-                                                                    "outputTokens", "reasoningTokens", "modelId")})
+                                                                    "outputTokens", "reasoningTokens", "modelId", "overAppLimit")})
                 if r.get("ok"):
                     record["raw"] = r["content"]
                     record.update(validate(r["content"], b["sent"]))

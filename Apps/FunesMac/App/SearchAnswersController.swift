@@ -138,6 +138,8 @@ final class SearchAnswersController: SearchAnswering {
             return (String(localized: "Took too long. Try again."), true)
         case .invalidOutput:
             return (String(localized: "The model's answer couldn't be read. Try again."), true)
+        case .outputLimit:
+            return (String(localized: "The model's answer ran past its length limit. Try again."), true)
         case .tooLongForOnDevice:
             return (String(localized: "This search is too long for the on-device model."), false)
         case .vault:

@@ -170,5 +170,21 @@ class ClaudeCLI:
         return {**out, "ok": True, "content": d["structured_output"]}
 
 
+class LMStudio:
+    """A local LM Studio model (../lmstudio.py), sent what Funes's OpenAICompatibleClient sends, with the schema in
+    OpenAI's strict form (as Codex gets it) and the app's 4,096-token limit for extraction, decisions and tidy-up (`overAppLimit`)."""
+    name = "lmstudio"
+
+    def __init__(self, **kw):
+        import sys
+        sys.path.insert(0, str(HERE.parent))
+        from lmstudio import LMStudio as Client
+        self.client = Client(**kw)
+        self.label = self.client.label
+
+    def generate(self, instructions, prompt, schema):
+        return self.client.generate(instructions, prompt, for_provider(schema, "codex"))
+
+
 def make(name, **kw):
-    return {"apple": Apple, "ollama": Ollama, "codex": Codex, "claude": ClaudeCLI}[name](**kw)
+    return {"apple": Apple, "ollama": Ollama, "codex": Codex, "claude": ClaudeCLI, "lmstudio": LMStudio}[name](**kw)

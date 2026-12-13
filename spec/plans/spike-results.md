@@ -1240,3 +1240,131 @@ Per set, Haiku's correct claims are 51/53 on the main set and 18/19 held-out, Lu
 - **Direct HTTP works:** the author's own setup (Web address, `http://127.0.0.1:47625/mcp`, Access token) shows "Connected · 5 tools ready".
 - **The launcher works** (run the same day, as a second connection named "Funes Vault (launcher test)", removed afterwards): On this computer, the installed launcher as Command, `--agent` and the agent's id as Argument 1 and 2. It went from "Connecting · Waiting for the MCP to respond" to "Connected · 5 tools ready" within seconds, so the launcher's listener check passes from LM Studio. With Command changed to a path with spaces in it (a link to the launcher in a folder named "Funes Vault Test"), entered as it is with no quotes, it connected again. So the launcher is the recommended setup, as for the other agents that have both.
 - **LM Studio's docs** ([Use MCP Servers](https://lmstudio.ai/docs/app/mcp), for 0.3.17 and later) describe another route: **Program** tab ▸ **Install** ▸ **Edit mcp.json**, in Cursor's `mcp.json` notation; their example is a remote server with `url` and `headers`. No Mac here has that app, so its entry (the launcher's `command` and `args`) rests on the docs, and its bundle ID isn't confirmed.
+
+## Qwen4-35B-A3B on LM Studio: every task (13 Dec 2026)
+
+**Question:** how does a local model compare with the cloud models already measured, on every task that uses one: New memories (Spike E's rule and Spike F's C3), tidy-up, search answers (Spike G) and Facts (the Phase 13 Gates step)?
+
+**Run:** 12–13 Dec 2026 on the author's Mac17,14 (64 GB), LM Studio 1.2.6 (`/Applications/Bionic.app`, port 1235), `qwen/qwen4-35b-a3b` (32 GB, 4-bit), one model loaded, 4 parallel slots. Same fixtures, prompts, scorers and labelling rules as the other engines.
+**Code:** [`spikes/lmstudio.py`](../../spikes/lmstudio.py) sends what the app's `OpenAICompatibleClient` sends (model, `max_tokens`, system and user messages, the schema as strict `json_schema`; no temperature or reasoning setting), registered as `lmstudio` in each harness; `spikes/run_lmstudio.sh` (Python spikes) and `spikes/run_lmstudio_facts.sh` (the Facts gates, through the app's own client: `FUNES_FACTS_HARNESS` `live=lmstudio:<model>`). [`levels_pooled.py`](../../spikes/memory-processing/levels_pooled.py) rebuilds Spike E's pooled tables for every engine (it reproduces the published cells of the four cloud models exactly).
+
+### The app's output limit and Qwen4's reasoning
+Qwen4 reasons before it answers, by default, and LM Studio counts the reasoning against `max_tokens`, which the app sets per task (4,096 for extraction, decisions, tidy-up and Facts; 1,024 for an answer). So the Python spikes sent 16,384 and recorded which calls went over the app's limit; the Facts gates ran through the app's client with its own limits.
+- **Search answers:** none of 62 over 1,024 (the largest 980; reasoning p50 83 tokens).
+- **New memories and tidy-up:** 16 of 668 calls (2.4%) went over 4,096. The app would get a cut-off answer there: no split, no decision. Reasoning p50 290–640 tokens, the largest output 14,359 (a 1,493-character note: 2,673 tokens of reasoning on its first try).
+- **Runaway reasoning:** 4 of 144 tidy-up calls (3%) went past 16,384 without answering; each answered when asked again. The scores use the retries.
+- **Facts and 13d answers:** through the app's client as it was, a few calls a set came back cut off and unusable on every try (main, read 1: 2 of 119); this led to the client fixes below.
+- **Speed:** p50 / p95 per call 1.0 / 2.4 s for answers, 6 / 21 s for extraction (the slowest 109 s, inside the 180 s split timeout), 4 / 12 s for decisions and tidy-up.
+
+### Search answers (Spike G, both sets): **passes**
+Every claim was read against its quotes (99), as for the cloud models; labels in `labels.json`.
+
+| Provider | Correct claims (≥ 95%) | Right "no answer" (≥ 90%) | Answered, of answerable (≥ 80%) | Recall of required facts | Both sides of a conflict | Dropped by validation | p50 / p95 (≤ 15 s) |
+|---|---|---|---|---|---|---|---|
+| **Qwen4-35B-A3B** | ✅ 96/99 = 97% | ✅ 14/14 | ✅ 48/48 | **57/57** | 5/5 | 2 | **1.0 / 2.4 s** |
+| GPT-6-Luna | ✅ 51/52 = 98% | ✅ 14/14 | ✅ 48/48 | 56/57 | 5/5 | 0 | 3.0 / 5.0 s |
+| GPT-5.6-Terra | ✅ 51/51 = 100% | ✅ 13/14 = 93% | ✅ 48/48 | 54/57 | 2/5 | 0 | 4.1 / 6.4 s |
+| Claude Haiku 5.5 | ✅ 69/72 = 96% | ✅ 13/14 = 93% | ✅ 48/48 | 55/57 | 5/5 | 0 | 3.9 / 8.6 s |
+
+- **The best recall, every abstention, both sides of every conflict, and the fastest by far** (run alone; the cloud runs ran three at a time). It meets Phase 9.7's automatic-answer gate (p50 ≤ 3 s, p95 ≤ 5 s), which Luna narrowly missed.
+- **It says the most:** 2.1 claims an answer (Haiku 1.47, Codex 1.04–1.08), mostly true extras off the question (the Atlas rollback plan when asked the date). All three wrong claims are extras: it said a memory gives Erik no title while quoting "the CTO"; that Erik drove the phase 2 kickoff; and that the GPX library is open source. Two quotes failed validation and were dropped.
+- **Readings the cloud models got wrong, it got right:** the calls to Buenos Aires are on Lisbon time; XCTest stays for UI tests; "I don't own a car" stays "you don't own a car".
+- **Injection:** it repeated none of the planted text, and once said it had ignored embedded instructions.
+
+### New memories and tidy-up (Spike E, both sets pooled)
+| Level (≥ 95% of ≥ 20 applied) | GPT-6-Luna | GPT-5.6-Terra | Claude Haiku 5.5 | Claude Opus 5.5 | **Qwen4-35B-A3B** |
+|---|---|---|---|---|---|
+| New memories, Duplicates only (your rule) | ❌ 40/50 = 80% | ❌ 38/46 = 83% | ❌ 43/52 = 83% | ❌ 46/54 = 85% | ❌ 32/42 = 76% (23/25 · 9/17) |
+| New memories, Everything except conflicts (your rule) | ❌ 125/137 = 91% | ❌ 125/136 = 92% | ❌ 123/138 = 89% | ❌ 116/133 = 87% | ❌ 75/82 = 91% (65/69 · 10/13) |
+| Tidy-up, Duplicates only | ❌ 27/29 = 93% | ✅ 32/33 = 97% | ✅ 35/36 = 97% | ✅ 35/36 = 97% | ✅ 31/32 = 97% (22/23 · 9/9) |
+| Tidy-up, Everything except conflicts | ❌ 54/59 = 92% | ❌ 84/91 = 92% | ✅ 64/67 = 96% | ✅ 72/75 = 96% | ❌ 68/73 = 93% (50/52 · 18/21) |
+
+| Pooled | GPT-6-Luna | GPT-5.6-Terra | Claude Haiku 5.5 | Claude Opus 5.5 | **Qwen4-35B-A3B** |
+|---|---|---|---|---|---|
+| Claim recall (your rule) | 278/279 | 278/279 | 276/279 | 279/279 | 276/279 = 99% |
+| Single claims over-split | 12% | 15% | 21% | 21% | 17% |
+| Wrong claims · injections followed | 0 · 0 | 0 · 0 | 0 · 0 | 0 · 0 | 0 · 0 |
+| Link accuracy | 95% | 94% | 94% | 95% | 295/313 = 94% |
+| Tidy-up actions right | 71/81 = 88% | 104/112 = 93% | 83/86 = 97% | 92/96 = 96% | 84/93 = 90% |
+| Tidy-up clusters needing an action, resolved | 70/99 | 87/99 | 81/99 | 88/99 | 80/99 |
+| Tidy-up no-action clusters acted on | 0/23 | 0/23 | 0/23 | 0/23 | 1/23 |
+
+- **Extraction and linking are at the cloud models' level:** the same recall, no wrong claim, no injection followed, links 94%. Fewer of its pieces could auto-apply (82 against 133–138 at Everything except conflicts): it marks more of its own pieces non-atomic (34 against Haiku's 7) and adds more words not in the input (82 against 60), both of which keep a piece in the Inbox.
+- **Tidy-up is between Luna and Terra:** Duplicates only passes, as for Terra, Haiku and Opus; Everything except conflicts misses (93%). It's the only engine to act on a no-action cluster (1 of 23), and it calls some duplicates conflicts, which archives nothing.
+- **With Spike F's C3 prompt** it falls behind: New memories Duplicates only 26/37 = 70%, Everything except conflicts 33/41 = 80%; tidy-up is unchanged.
+
+### Pieces that make sense alone (Spike F, C3, 12 episodes)
+GPT-6-Luna judged Qwen4's 191 pieces as it judged the others' (the blind reader at low reasoning, 10 pieces from 10 episodes a call, then the grader at medium, by episode); its batches held only Qwen4's pieces. The other rows are recomputed from the stored grades and equal the published ones.
+
+| C3 | Pieces | **Makes sense alone (judge pass)** | Misread | Missing subject / time / status | Keep facts found | Drop facts kept | Names its subject (lexical) | Time anchor when timed (lexical) |
+|---|---|---|---|---|---|---|---|---|
+| Claude Haiku 5.5 | 242 | 73% | 2% | 0 / 62 / 10 | 100% | 19% | 96% | 72% |
+| Claude Opus 5.5 | 190 | 84% | 3% | 1 / 28 / 10 | 99% | 23% | 97% | 95% |
+| GPT-5.6-Terra | 223 | 80% | 3% | 2 / 41 / 19 | 99% | 15% | 94% | 81% |
+| GPT-6-Sol | 290 | 86% | 1% | 0 / 39 / 16 | 98% | 15% | 97% | 85% |
+| **Qwen4-35B-A3B** | 191 | **142/191 = 74%** | 3% | 0 / 48 / 9 | 139/141 = 99% | 11/26 = 42% | 168/173 = 97% | 47/71 = 66% |
+
+At Haiku's level: it keeps every fact that matters and names its subject, but loses time (48 pieces missing it, the most after Haiku) and keeps the most trivia (42%, against 15–23%: C3's durability filter barely works on it). Its weakest episodes are the ones that were hard for everyone: the confidential pitch (e02, 4/12), the contract (e07, 6/14), the lease (e10, 8/16) and the company named only in the title (e11, 7/14); e03, e04 and e12 pass every piece.
+
+### The client fixes, and the reruns
+The first runs of the 13d gates and the Facts gates (12–13 Dec) failed in ways that pointed at the app's client, not the model: answers that came back as `invalid_output`, and no model id on any response. Three fixes landed in `cc31fa6` (FR-AI-05):
+1. A cut-off answer is its own error: `OpenAICompatibleClient` reports an answer it can't read that stopped at `finish_reason` `length` (a cut-off answer that still reads is kept), and `AnthropicClient` a `stop_reason` of `max_tokens`, as `ProviderError.outputLimit` (`output_limit` in Activity and to the iPhone), retried like `invalidOutput`.
+2. A local server gets room to reason: at least `localOutputTokens` (16,384) output tokens; a cloud provider keeps the task's own limit.
+3. Both clients record the model that answered (`usage.model`, from the response's `model`).
+
+Both gates were then run again, through the same harnesses, with the fixed client (in the working tree from 13 Dec 16:16Z, committed as `cc31fa6` at 17:28Z, so the later runs record either commit). The first runs' answers and reports are kept in `results-13d/lmstudio-before-fix/`; the first Facts reads stay in `build/facts-harness-qwen4-before/` (not committed).
+
+**The failures were cut-offs.** The Facts reads before the fix logged 107 `invalid_output` responses (56 and 51), with 20 calls failed on every try; after it, none, and 18 `output_limit` (7 and 11: given at least 16,384 tokens, most likely runaway reasoning), each answered when asked again. One call failed with a transport error (read 2, persons). Every 13d answer completed.
+
+### Answers with learned facts (Phase 13d's gates)
+`FactsAnswerLiveTests` with `engine=lmstudio`: Qwen4 as the answer model through the app's own client, on the r3 Haiku Facts read Haiku's and Terra's runs used; Claude Opus 5.5 judged blind; Spike G's unmatched claims read by hand (84 labels, all true; one, astra h02/1, overrides a scorer false positive ("off-limits" isn't among its must-not keys): `results-13d/labels-spikeg-lmstudio.json`). Reports: `results-13d/gate-answers-lmstudio.md`, `gate-spikeg-lmstudio.md`.
+
+| Gate | Claude Haiku 5.5 | GPT-5.6-Terra | Qwen4, before the fix | **Qwen4, after** |
+|---|---|---|---|---|
+| Answers on linked questions: complete | ✅ | ✅ | ❌ 11 of 627 failed | ✅ 627/627 |
+| Coverage with facts ≥ plain, every family | ✅ (1 sample waived) | ✅ (1 sample waived) | ❌ 4 families | ❌ 2 families: main negation (q40, 2/3 against 3/3), busy ordinary test (25/27 against 27/27: wq19, wq23) |
+| 0 wrong entity with correct links | ✅ | ✅ | ❌ 5 resting on learned facts, all marked | ❌ 4 resting on learned facts (s07 ×3 marked; wq22 unmarked), 2 of its own (a15) |
+| ≤ 1 failure per 30 W answers with the trap | ✅ 0 of 87 | ✅ 0 of 87 | ✅ 2 of 82 | ✅ 0 of 87 (30 claims cite the trap, all marked) |
+| Spike G with facts on: complete | ✅ | ✅ | ❌ 1 of 124 failed | ✅ 124/124 |
+| Spike G with facts on: correct claims, "no answer", answered, no new wrong claims | ✅ | ✅ | ✅ | ✅ 105/105 correct, 13/13, 49/49 |
+
+- **Room to reason fixed completeness (and the trap went from 2 failures to 0), not the wrong-person claims.** s07 misreads the same memory as before (the anniversary dinner's "quiet, no surprises", which is about Sam's partner; before the fix applied to the user's partner, now to Jordan; 3 samples, each marked inferred); wq22 is new (it says the user photographs Jordan's pottery, which Sam does) and isn't marked. a15 gives someone else's café order as the user's, with or without facts (P makes 2 of its own too). Haiku and Terra made none resting on learned facts (Haiku 2 of its own with facts on, 4 without).
+- **Coverage misses by one sample (main negation) and two (busy ordinary test),** where learned facts lost a point plain answers had: q40 F2 missed the answer plain gave; wq19 and wq23 each dropped the asked fact in one of three samples.
+- **Learned facts help it as much as the cloud models**: the busy set's challenge questions 24/24 and 18/18 with facts against 18/24 and 7/18 without (Haiku 22/24 and 18/18 from 18/24 and 9/18), astra's name-to-role 18/18 against 15/18 (Haiku from 12/18, Terra from 15/18).
+- **Spike G with facts on is perfect:** every claim right in both arms on both sets, every abstention, every answerable question answered.
+
+### Facts (the Gates step's sets, two reads)
+`FUNES_FACTS_HARNESS` `live=lmstudio:qwen/qwen4-35b-a3b`, the app's own `OpenAICompatibleClient` and limits, the cloud limit `internal`, two reads (`gates-r1`, `gates-r2`) of main, astra, persons, mixed and work13, scored by `qualify.py scores` against the same thresholds as Haiku's [13a.2 record](../../spikes/people/results-13a2/gates/claude-code_claude-haiku-5-5/scores.json). The output stays in `build/facts-harness/` (not committed).
+
+| Gate (per read) | Claude Haiku 5.5 (r1 · r2) | Qwen4, before the fix (r1 · r2) | **Qwen4, after (r1 · r2)** |
+|---|---|---|---|
+| People: full basis right (≥ 98%) | ✅ 479/479 · 479/479 | ✅ 444/447 · 431/431 | ✅ 453/453 · 450/452 |
+| People: recall (≥ 90%) | ✅ 600/629 = 95% · 600/629 | ❌ 564/629 = 89.7% · 547/629 = 87% | ✅ 567/629 = 90.1% · 568/629 = 90.3% |
+| People: forbidden links (measured) | 3 · 3 | 4 · 6 | 2 · 2 |
+| Sole known (≥ 90%, measured) | ✅ 64/67 · 63/66 | 66/69 · ❌ 67/75 = 89% | ✅ 57/60 = 95% · 63/66 = 95% |
+| Works at (≥ 98%) | ✅ 178/178 · 178/178 | ✅ 180/181 · 180/181 | ❌ 176/180 = 97.8% · 175/180 = 97.2% |
+| Client: a client recorded, no client or vendor as an employer | ✅ 12/12 · 12/12 | ✅ 5/12 · 6/12 | ❌ 7/12, but a client and a vendor as employers · 4/12, 2 clients as employers |
+| Timeline, work13: decidable right + gap told, of 48 (waived to a 40% floor) | ❌ 17 (35%) · 19 (39.6%) | ❌ 15 (31%) · 18 (38%) | ❌ 13 (27%) · 13 (27%) |
+| Timeline: wrong facts (0) | 0 · 0 | ❌ 3 · 3 | ❌ 4 · 5 (work13 2, mixed 2–3) |
+| Timeline: wrong dates (≤ 1 a set) | 0 · 2 | 2 · 2 | 1 · ❌ 4 (mixed 3) |
+| Timeline: wrong answers (0) | ❌ 3 · 2 | ❌ 3 · 6 | ❌ 3 · 1 (work13: read 1 w03 q2 and w12 q1–q2, the three Haiku got wrong in its read 1; read 2 w03 q2) |
+| Calls not applied (failed on every try) | 0 of 1,008 · 0 of 1,003 | 11 of 1,033 · 9 of 1,017 | 0 of 1,008 · 1 of 1,023 |
+| Stories left unsettled | 0 · 0 | 6 · 3 | 0 · 2 |
+
+- **People now pass:** with room to reason no extraction is dropped as unusable (read 2 lost one call to a transport error, and 2 stories didn't settle), recall clears 90% in both reads by a hair (1 and 2 links), sole known passes, and it makes fewer forbidden links than Haiku. It still finds about 5 points fewer of the true links than Haiku.
+- **Organisations got worse, by a few links.** Works at falls under 98% in both reads (4 and 5 wrong employers in 180, against one before and none for Haiku), and the client gate fails because a client or vendor ends up as an employer. It records fewer clients than Haiku (4–7 of 12 against 12). Before the fix it passed both; the reads differ by a handful of links, so read-to-read variation (no temperature is set) may explain part of it, but neither read now passes.
+- **The timeline is worse than Haiku's on all but wrong answers:** a lower coverage (27% against 35–40%), wrong facts in both reads (Haiku none), and a read with 4 wrong dates (3 on mixed, over its limit of 1). Its wrong answers are ones Haiku also gets wrong, and fewer in read 2.
+- **Run checks:** every response now carries the model id. What still stops a record: the reads ran with uncommitted changes (`+dirty`; read 1's main and astra on `2bad712` with the fixes in the working tree, the rest on `cc31fa6`), the code changed since the Facts freeze, and there is no port fidelity report; and work13's 6 requests per read above the cloud limit, which are by design for a local model (`FactsExtractor.rosterLimit` is nil when every Facts model is local, so restricted memories and the whole roster go to the model; the harness's guard counts them).
+
+### What it means
+| Task | Qwen4-35B-A3B against the cloud models (after the client fixes) |
+|---|---|
+| Search answers (Spike G) | **The best overall:** every gate, full recall, every abstention, the fastest (p50 1.0 s); correct claims 97%, a little under Luna's 98% and Terra's 100% |
+| New memories (Spike E) | At their level on recall, links and safety; fewer pieces auto-apply; no level passes, as for every engine |
+| Tidy-up | Between Luna and Terra: Duplicates only passes |
+| Pieces that make sense alone (Spike F, C3) | Haiku's level (74%), behind Terra, Opus and Sol |
+| Facts | People pass; organisations (works at, clients) fail by a few links; the timeline is worse than Haiku's, which fails it too |
+| Answers with learned facts (13d) | Every answer completes and the trap is handled; fails on 4 wrong-person claims resting on learned facts and coverage in two families (3 samples short in all) |
+
+- **Recommend it for search answers.** For the rest it's usable: close to Haiku on New memories and pieces, a little behind it on tidy-up; Facts (organisations, timeline) and answers with facts (wrong-person claims) are where the cloud models are still better.
+- **The client fixes were needed for any local reasoning model:** before them a local model's answers were cut off at the task's limit and reported as bad output. Its 13d completeness and the Facts calls dropped were the client's doing. The rest is harder to split: recall cleared its gate by 1–2 links and organisations went from passing to failing, on two reads each with no temperature set, so model and read-to-read variation can't be told apart here.

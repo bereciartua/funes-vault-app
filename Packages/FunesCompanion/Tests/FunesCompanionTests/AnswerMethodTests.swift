@@ -174,6 +174,7 @@ final class ScriptedAnswers: SearchAnswering, @unchecked Sendable {
             (.capReached, CompanionError(.capReached)), (.timeout, CompanionError(.modelTimeout)),
             (.secretInSearch, CompanionError(.modelUnavailable, reason: "secret_in_search")),
             (.invalidOutput, CompanionError(.modelUnavailable, reason: "invalid_output")),
+            (.outputLimit, CompanionError(.modelUnavailable, reason: "output_limit")),
             (.provider(.unauthorized), CompanionError(.modelUnavailable, reason: "not_signed_in")),
             (.provider(.rateLimited(retryAfter: nil)), CompanionError(.modelUnavailable, reason: "plan_limit")),
             (.provider(.server(status: 500)), CompanionError(.modelUnavailable, reason: "provider_error")),

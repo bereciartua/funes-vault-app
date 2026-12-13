@@ -369,7 +369,7 @@ public struct FactsExtractor: Sendable {
                                                     }, now: clock())
                 } catch is SendNotPermitted {
                     return call(.changed, dropped: [Self.notPermitted])
-                } catch ProviderError.invalidOutput {
+                } catch let e as ProviderError where e == .invalidOutput || e == .outputLimit {
                     continue
                 } catch let e as ProviderError where [.blocked, .capReached, .unavailable].contains(e) {
                     if !partial { try codeOnly(a, group: group, runID: runID) }

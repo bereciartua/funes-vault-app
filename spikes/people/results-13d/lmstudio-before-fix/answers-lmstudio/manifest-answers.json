@@ -1,0 +1,33 @@
+{
+  "answerPromptVersion" : "a13e2-3",
+  "cached" : 32,
+  "calls" : 584,
+  "commit" : "2bad7125085b764e771427442c6e0c374bfb792e",
+  "date" : "2026-12-13T06:56:03Z",
+  "dirty" : true,
+  "engine" : {
+    "model" : "qwen\/qwen4-35b-a3b",
+    "provider" : "lmstudio"
+  },
+  "factsPromptVersions" : {
+    "people" : "b08af3894f34",
+    "work" : "22d054884a30"
+  },
+  "gate" : "answers",
+  "mode" : "live",
+  "modelsReported" : [
+
+  ],
+  "options" : {
+    "engine" : "lmstudio",
+    "gate" : "answers"
+  },
+  "records" : {
+    "astra-r3.jsonl" : "2d3e4f07c419d0932ada7193a1de12c6549eff963d68233b3e1138711d6450e4",
+    "busy-r3.jsonl" : "925129fcf1d5db6b271724771d954b2938cb566f071b261472ff33cc51677ed0",
+    "main-r3.jsonl" : "127650408b8555e6f81ab7e3b078257acd0659eade938ada09b51c5f694cb198"
+  },
+  "registryVersion" : "v1-8338de9d268e",
+  "responsesWithoutModel" : 616,
+  "uncached" : 0
+}

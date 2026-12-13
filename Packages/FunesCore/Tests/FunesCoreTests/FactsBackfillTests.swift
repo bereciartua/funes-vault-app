@@ -319,6 +319,18 @@ import Testing
         #expect(try state()?.ended == "done")
     }
 
+    /// An answer cut off at the output limit (spike results, 13 Dec 2026) is asked again, as one that isn't the schema's.
+    @Test func aCutOffAnswerIsAskedAgain() async throws {
+        let model = Model()
+        let x = extractor(model, cap: CloudRequestCap(store: v.store, limit: 100))
+        _ = try memories(1)
+        _ = try await start(x)
+        model.failure.withLock { $0 = .outputLimit }
+        let job = try #require(try await queue.claim(now: t0))
+        _ = try await FactsQueueWorker(extractor: x).process(job)
+        #expect(model.calls.withLock { $0 } == 2)
+    }
+
     @Test func oneExemptRequestPerReadRetriesAndFailuresAfterItCount() async throws {
         let cap = CloudRequestCap(store: v.store, limit: 100)
         let model = Model()
