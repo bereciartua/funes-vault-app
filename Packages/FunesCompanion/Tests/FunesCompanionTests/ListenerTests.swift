@@ -9,17 +9,27 @@ import Testing
 /// The listener over a real socket. Only tunnel mode accepts loopback; Same Wi-Fi and Tailscale
 /// refuse it before reading, so those modes are tested against the Mac's own LAN and Tailscale
 /// addresses where it has them.
+///
+/// Each listener binds port 0 and the tests use the port it reports. A port picked at random would
+/// sit in macOS's ephemeral range (49152 to 65535), where a `::` bind fails with `EADDRINUSE` on any
+/// port another user's socket holds (Tailscale's DNS lookups, a system daemon's listener), so Same
+/// Wi-Fi tests failed now and then on a busy Mac. The app's 47626 is below that range.
 @Suite(.serialized) struct ListenerTests {
-    static func freePort() -> Int { Int.random(in: 49_200...49_900) }
+    /// The listener reported `.failed` instead of `.ready`.
+    struct ListenerFailed: Error, CustomStringConvertible {
+        let failure: CompanionListener.Failure
+        var description: String { "The listener couldn't bind: \(failure)" }
+    }
 
+    /// Starts `listener` and returns the port it bound.
     func start(_ listener: CompanionListener) async throws -> Int {
         let ready = AsyncStream<CompanionListener.State>.makeStream()
         listener.start { ready.continuation.yield($0) }
         for await state in ready.stream {
             if case let .ready(port) = state { return port }
-            if case .failed = state { throw CancellationError() }
+            if case let .failed(failure) = state { throw ListenerFailed(failure: failure) }
         }
-        throw CancellationError()
+        throw ListenerFailed(failure: .other("no state reported"))
     }
 
     /// A raw HTTP/1.1 POST (URLSession may replace a `Host` header). The status code, or nil
@@ -47,34 +57,31 @@ import Testing
     }
 
     @Test func tunnelModeServesLoopback() async throws {
-        let port = Self.freePort()
-        let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil) { request, transport in
+        let listener = CompanionListener(port: 0, modes: [.tunnel], bonjour: nil) { request, transport in
             #expect(transport == .tunnel)
             return HTTPResponse(status: request.path == "/hello" ? 204 : 404)
         }
         defer { listener.stop() }
-        let bound = try await start(listener)
-        #expect(bound == port)
+        let port = try await start(listener)
+        #expect(port != 0)
         #expect(try await post(port: port, path: "/hello") == 204)
         #expect(try await post(port: port, path: "/other") == 404)
     }
 
     @Test func sameWiFiRefusesLoopbackBeforeReading() async throws {
-        let port = Self.freePort()
-        let listener = CompanionListener(port: port, modes: [.sameWiFi, .tailscale], bonjour: nil) { _, _ in
+        let listener = CompanionListener(port: 0, modes: [.sameWiFi, .tailscale], bonjour: nil) { _, _ in
             Issue.record("A loopback request reached the handler")
             return HTTPResponse(status: 200)
         }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         #expect(try await post(port: port, path: "/c/v1/rpc") == nil)
     }
 
     @Test func oversizedBodiesAre413() async throws {
-        let port = Self.freePort()
-        let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil) { _, _ in HTTPResponse(status: 200) }
+        let listener = CompanionListener(port: 0, modes: [.tunnel], bonjour: nil) { _, _ in HTTPResponse(status: 200) }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         let status = try await post(port: port, path: "/c/v1/rpc", body: Data(count: CompanionProtocol.maxRequestBytes + 1))
         #expect(status == 413 || status == nil)
     }
@@ -83,11 +90,10 @@ import Testing
     @Test func routerThroughTheSocket() async throws {
         let gate = TunnelGate(secret: TunnelGate.newSecret(), publicHost: "maya.tailnet.ts.net")
         let h = try CompanionHarness(gate: gate)
-        let port = Self.freePort()
         let router = h.router
-        let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil) { await router.handle($0, transport: $1) }
+        let listener = CompanionListener(port: 0, modes: [.tunnel], bonjour: nil) { await router.handle($0, transport: $1) }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         #expect(try await post(port: port, path: "/c/v1/rpc", host: "maya.tailnet.ts.net") == 404)
         #expect(try await post(port: port, path: "/r/\(gate.secret)/c/v1/rpc", host: "evil.example") == 421)
         // Right path and Host, but not an envelope: refused by the envelope check.
@@ -116,36 +122,33 @@ import Testing
     @Test(.enabled(if: tailscaleAddress != nil, "Tailscale isn't up"))
     func acceptsOverTailscale() async throws {
         let address = try #require(Self.tailscaleAddress)
-        let port = Self.freePort()
-        let listener = CompanionListener(port: port, modes: [.sameWiFi, .tailscale], bonjour: nil) { _, transport in
+        let listener = CompanionListener(port: 0, modes: [.sameWiFi, .tailscale], bonjour: nil) { _, transport in
             HTTPResponse(status: transport == .tailscale ? 204 : 500)
         }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         #expect(try await post(port: port, path: "/c/v1/rpc", to: address) == 204)
     }
 
     @Test(.enabled(if: tailscaleAddress != nil, "Tailscale isn't up"))
     func sameWiFiAloneRefusesTailscale() async throws {
         let address = try #require(Self.tailscaleAddress)
-        let port = Self.freePort()
-        let listener = CompanionListener(port: port, modes: [.sameWiFi], bonjour: nil) { _, _ in
+        let listener = CompanionListener(port: 0, modes: [.sameWiFi], bonjour: nil) { _, _ in
             Issue.record("A Tailscale request reached the handler")
             return HTTPResponse(status: 200)
         }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         #expect(try await post(port: port, path: "/c/v1/rpc", to: address) == nil)
     }
 
     /// Tunnel-only binds loopback alone, IPv4 and IPv6: nothing outside the Mac reaches the port.
     @Test func tunnelOnlyListensOnLoopbackOnly() async throws {
-        let port = Self.freePort()
-        let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil) { _, transport in
+        let listener = CompanionListener(port: 0, modes: [.tunnel], bonjour: nil) { _, transport in
             HTTPResponse(status: transport == .tunnel ? 204 : 500)
         }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         #expect(try await post(port: port, path: "/hello", to: "::1") == 204)
         if let address = Self.tailscaleAddress {
             #expect(try await post(port: port, path: "/hello", to: address) == nil)
@@ -155,13 +158,12 @@ import Testing
     /// Keep-alive through URLSession, and a response larger than the socket's send buffer, which
     /// the listener writes as the socket drains.
     @Test func keepAliveAndLargeResponses() async throws {
-        let port = Self.freePort()
         let large = Data((0..<8_000_000).map { UInt8(truncatingIfNeeded: $0) })
-        let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil) { request, _ in
+        let listener = CompanionListener(port: 0, modes: [.tunnel], bonjour: nil) { request, _ in
             request.path == "/large" ? HTTPResponse(status: 200, body: large) : HTTPResponse(status: 204)
         }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         for path in ["/small", "/large", "/small"] {
@@ -209,12 +211,11 @@ import Testing
     /// One address can't hold every slot: past its share, its connections are closed at once,
     /// and a slot comes back when one of its connections goes.
     @Test func capsConnectionsPerAddress() async throws {
-        let port = Self.freePort()
         var limits = CompanionListener.Limits()
         limits.maxPerAddress = 2
-        let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil, limits: limits) { _, _ in HTTPResponse(status: 204) }
+        let listener = CompanionListener(port: 0, modes: [.tunnel], bonjour: nil, limits: limits) { _, _ in HTTPResponse(status: 204) }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         // The kernel hands connections over in order, so these two are taken before the third.
         let first = await openIdle(port: port), second = await openIdle(port: port)
         #expect(try await post(port: port, path: "/hello") == nil)
@@ -307,12 +308,11 @@ import Testing
     /// Over a real socket: a table full of idle connections lets the phone in; one full of
     /// connections handling requests doesn't, and none of them is closed.
     @Test func aFullTableOfIdleConnectionsAdmitsANewcomer() async throws {
-        let port = Self.freePort()
         var limits = CompanionListener.Limits()
         limits.maxConnections = 3
         let released = OSAllocatedUnfairLock(initialState: false)
         let started = AsyncStream<Void>.makeStream()
-        let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil, limits: limits) { request, _ in
+        let listener = CompanionListener(port: 0, modes: [.tunnel], bonjour: nil, limits: limits) { request, _ in
             if request.path == "/hold" {
                 started.continuation.yield()
                 while !released.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(10)) }
@@ -320,7 +320,7 @@ import Testing
             return HTTPResponse(status: 204)
         }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         let idle = [await openIdle(port: port), await openIdle(port: port), await openIdle(port: port)]
         defer { idle.forEach { $0.cancel() } }
         var status: Int?
@@ -343,12 +343,11 @@ import Testing
     /// A connection that sends nothing is closed after the first-byte deadline, well before the
     /// 30 s idle one.
     @Test func closesAConnectionThatSendsNothing() async throws {
-        let port = Self.freePort()
         var limits = CompanionListener.Limits()
         limits.firstByte = 0.3
-        let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil, limits: limits) { _, _ in HTTPResponse(status: 204) }
+        let listener = CompanionListener(port: 0, modes: [.tunnel], bonjour: nil, limits: limits) { _, _ in HTTPResponse(status: 204) }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         let silent = await openIdle(port: port)
         defer { silent.cancel() }
         #expect(await closes(silent, within: 3))
@@ -367,9 +366,8 @@ import Testing
 
     /// A client that goes away while its request is handled cancels the handler.
     @Test func aClientThatGoesAwayCancelsItsHandler() async throws {
-        let port = Self.freePort()
         let gate = AsyncStream<String>.makeStream()
-        let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil) { _, _ in
+        let listener = CompanionListener(port: 0, modes: [.tunnel], bonjour: nil) { _, _ in
             gate.continuation.yield("started")
             await withTaskCancellationHandler {
                 while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
@@ -377,7 +375,7 @@ import Testing
             return HTTPResponse(status: 204)
         }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         let client = await send(port: port, path: "/hello", host: "127.0.0.1:\(port)", body: Data("{}".utf8))
         var events = gate.stream.makeAsyncIterator()
         #expect(await events.next() == "started")
@@ -390,11 +388,10 @@ import Testing
     @Test func aPairingWhoseClientGoesAwayIsWithdrawn() async throws {
         let gate = TunnelGate(secret: TunnelGate.newSecret(), publicHost: "maya.tailnet.ts.net")
         let h = try CompanionHarness(gate: gate)
-        let port = Self.freePort()
         let router = h.router
-        let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil) { await router.handle($0, transport: $1) }
+        let listener = CompanionListener(port: 0, modes: [.tunnel], bonjour: nil) { await router.handle($0, transport: $1) }
         defer { listener.stop() }
-        _ = try await start(listener)
+        let port = try await start(listener)
         let phone = CompanionHarness.Phone()
         let (_, body) = try PairingClient.start(payload: await h.qr(), deviceName: "Sam's iPhone", model: "iPhone17,1",
                                                 signer: phone.signer, deviceHPKEKey: phone.hpke, now: h.clock.now)
@@ -414,10 +411,9 @@ import Testing
     @Test func aPairingIsWithdrawnWhenTheListenerStops() async throws {
         let gate = TunnelGate(secret: TunnelGate.newSecret(), publicHost: "maya.tailnet.ts.net")
         let h = try CompanionHarness(gate: gate)
-        let port = Self.freePort()
         let router = h.router
-        let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil) { await router.handle($0, transport: $1) }
-        _ = try await start(listener)
+        let listener = CompanionListener(port: 0, modes: [.tunnel], bonjour: nil) { await router.handle($0, transport: $1) }
+        let port = try await start(listener)
         let phone = CompanionHarness.Phone()
         let (_, body) = try PairingClient.start(payload: await h.qr(), deviceName: "Sam's iPhone", model: "iPhone17,1",
                                                 signer: phone.signer, deviceHPKEKey: phone.hpke, now: h.clock.now)
@@ -435,20 +431,21 @@ import Testing
 
     /// Settings changes restart the listener on the same port.
     @Test func restartsOnTheSamePort() async throws {
-        let port = Self.freePort()
-        for _ in 0..<3 {
+        var port = 0  // The first round picks one; the others ask for it again.
+        for round in 0..<3 {
             let listener = CompanionListener(port: port, modes: [.tunnel], bonjour: nil) { _, _ in HTTPResponse(status: 204) }
-            #expect(try await start(listener) == port)
+            let bound = try await start(listener)
+            if round > 0 { #expect(bound == port) }
+            port = bound
             #expect(try await post(port: port, path: "/hello") == 204)
             listener.stop()
         }
     }
 
     @Test func portInUseIsReported() async throws {
-        let port = Self.freePort()
-        let first = CompanionListener(port: port, modes: [.sameWiFi], bonjour: nil) { _, _ in HTTPResponse(status: 200) }
+        let first = CompanionListener(port: 0, modes: [.sameWiFi], bonjour: nil) { _, _ in HTTPResponse(status: 200) }
         defer { first.stop() }
-        _ = try await start(first)
+        let port = try await start(first)
         let second = CompanionListener(port: port, modes: [.sameWiFi], bonjour: nil) { _, _ in HTTPResponse(status: 200) }
         defer { second.stop() }
         let states = AsyncStream<CompanionListener.State>.makeStream()
@@ -463,9 +460,8 @@ import Testing
 
     /// Same Wi-Fi advertises `_funes._tcp` with the TXT record, on the bound port.
     @Test func advertisesOverBonjour() async throws {
-        let port = Self.freePort()
         let tag = UUID().uuidString.prefix(16).lowercased()
-        let listener = CompanionListener(port: port, modes: [.sameWiFi], bonjour: ["v": "1", "mac": tag]) { _, _ in HTTPResponse(status: 200) }
+        let listener = CompanionListener(port: 0, modes: [.sameWiFi], bonjour: ["v": "1", "mac": tag]) { _, _ in HTTPResponse(status: 200) }
         defer { listener.stop() }
         _ = try await start(listener)
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: Identifiers.bonjourServiceType, domain: "local."), using: NWParameters())
