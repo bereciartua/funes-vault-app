@@ -21,7 +21,7 @@ import Testing
 /// Bridges stay as the shipped records have them (off: no timeline record yet), so this gate measures *attributes* only;
 /// a bridges record needs its own run once a timeline record exists.
 ///
-/// Options: `engine=haiku|terra`, `sets=main,astra,busy`, `arms=P,F,W`, `reps=3` (Spike G: 1), `only=s01,wq02`,
+/// Options: `engine=haiku|terra|lmstudio` (lmstudio: a local model, see `client`), `sets=main,astra,busy`, `arms=P,F,W`, `reps=3` (Spike G: 1), `only=s01,wq02`,
 /// `timeline=1` (Spike G only: F is 13e.2's timeline gate arm R, written to `spike-g-<engine>-timeline/`),
 /// `index=keyword` (default bge-small, as Spike H measured), `dry=1`. A dry run sends nothing: it counts the calls a live
 /// run would make. A live run also needs `FUNES_ANSWER_GATE_LIVE=1`, set only with the author's go-ahead. Responses are
@@ -180,6 +180,14 @@ import Testing
     /// The app's own client for `engine`, signed in and ready (model providers §5.8): Claude Code with Haiku, or Codex
     /// with GPT-5.6-Terra, both at low effort.
     static func client(_ engine: String) async throws -> any GenerationProvider {
+        if engine == "lmstudio" {
+            // A local LM Studio model through the app's own client: FUNES_LMSTUDIO_BASE (else LM Studio's port) and
+            // FUNES_LMSTUDIO_CHAT_MODEL (else Qwen4-35B-A3B), as LocalServerLiveTests.
+            let env = ProcessInfo.processInfo.environment
+            var endpoint = ProviderEndpoint.lmStudio()
+            if let base = env["FUNES_LMSTUDIO_BASE"].flatMap(URL.init(string:)) { endpoint.baseURL = base }
+            return try OpenAICompatibleClient(endpoint: endpoint, model: env["FUNES_LMSTUDIO_CHAT_MODEL"] ?? "qwen/qwen4-35b-a3b", apiKey: nil)
+        }
         let name = engine == "terra" ? "codex" : "claude"
         let home = NSHomeDirectory()
         let path = try #require([home + "/.local/bin/\(name)", "/opt/homebrew/bin/\(name)", "/usr/local/bin/\(name)"]

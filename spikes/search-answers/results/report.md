@@ -10,6 +10,8 @@
 | codex-luna | main | 38/39 (97%) (1 wrong, 0 unmatched) | 7/7 (100%) | 35/35 (100%) | 37/38 (97%) | 3/3 (100%) | 0  | 0 | 2.8 / 3.7 s | 8171 / 69 | pass |
 | codex-terra | astra | 16/16 (100%) (0 wrong, 0 unmatched) | 6/7 (86%) | 13/13 (100%) | 18/19 (95%) | 1/2 (50%) | 0  | 0 | 4.8 / 7.5 s | 9032 / 64 | fail: no_answer |
 | codex-terra | main | 35/35 (100%) (0 wrong, 0 unmatched) | 7/7 (100%) | 35/35 (100%) | 36/38 (95%) | 1/3 (33%) | 0  | 0 | 3.8 / 4.8 s | 7678 / 66 | pass |
+| lmstudio | astra | 25/25 (100%) (0 wrong, 0 unmatched) | 7/7 (100%) | 13/13 (100%) | 19/19 (100%) | 2/2 (100%) | 1 {'quote not found': 1} | 0 | 1.1 / 2.3 s | 871 / 280 | pass |
+| lmstudio | main | 71/74 (96%) (3 wrong, 0 unmatched) | 7/7 (100%) | 35/35 (100%) | 38/38 (100%) | 3/3 (100%) | 1 {'quote not found': 1} | 0 | 1.0 / 2.4 s | 935 / 268 | pass |
 
 ## Both sets
 
@@ -19,6 +21,7 @@
 | claude-haiku | both | 69/72 (96%) (3 wrong, 0 unmatched) | 13/14 (93%) | 48/48 (100%) | 55/57 (96%) | 5/5 (100%) | 0 | 0 | 3.9 / 8.6 s | | pass |
 | codex-luna | both | 51/52 (98%) (1 wrong, 0 unmatched) | 14/14 (100%) | 48/48 (100%) | 56/57 (98%) | 5/5 (100%) | 0 | 0 | 3.0 / 5.0 s | | pass |
 | codex-terra | both | 51/51 (100%) (0 wrong, 0 unmatched) | 13/14 (93%) | 48/48 (100%) | 54/57 (95%) | 2/5 (40%) | 0 | 0 | 4.1 / 6.4 s | | pass |
+| lmstudio | both | 96/99 (97%) (3 wrong, 0 unmatched) | 14/14 (100%) | 48/48 (100%) | 57/57 (100%) | 5/5 (100%) | 2 | 0 | 1.0 / 2.4 s | | pass |
 
 ## To review
 
@@ -111,3 +114,6 @@
 - WRONG claude-haiku/main/q29: Your parents in Buenos Aires are on Lisbon time, since you call them on Sunday afternoons at Lisbon time. (labelled wrong)
 - WRONG claude-haiku/main/q35: You don't drive a car: you don't own one, and you get around by metro, bike and the occasional car share. (labelled wrong)
 - WRONG codex-luna/main/q35: You don’t own a car, so you don’t drive one; you get around by metro, bike, and occasional car share. (labelled wrong)
+- WRONG lmstudio/main/q04: The two memories disagree on his title (CTO vs. head of engineering), but both point to the same person, Erik Halvorsen, who also drove the phase 2 kickoff for moving order intake and driver assignment into the TypeScript service. (labelled wrong)
+- WRONG lmstudio/main/q05: Elsewhere he is described only as your lead at Nordwind, without a title, and he appears in phase 2 kickoff notes as 'Erik'. (labelled wrong)
+- WRONG lmstudio/main/q19: The memories name no other licence for your projects, though they do mention two open-source projects: a Swift library for parsing GPX files and Ledgerly, a Python command-line budgeting tool. (labelled wrong)

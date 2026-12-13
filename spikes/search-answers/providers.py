@@ -144,7 +144,16 @@ class Apple:
         return out
 
 
+def lmstudio():
+    """A local LM Studio model (../lmstudio.py), sent what Funes's OpenAICompatibleClient sends, with an answer's 1,024-token limit (SearchAnswerer)."""
+    import sys
+    sys.path.insert(0, str(HERE.parent))
+    from lmstudio import LMStudio
+    return LMStudio(app_limit=1024)
+
+
 PROVIDERS = {
+    "lmstudio": lmstudio,
     "claude-haiku": lambda: ClaudeCLI("haiku"),
     "codex-terra": lambda: Codex("gpt-5.6-terra"),
     "codex-luna": lambda: Codex("gpt-6-luna"),

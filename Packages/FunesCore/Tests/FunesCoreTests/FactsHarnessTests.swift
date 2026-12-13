@@ -8,7 +8,8 @@ import Testing
 ///     FUNES_FACTS_HARNESS='set=mixed;replay=<export.jsonl>;out=<dir>' swift test --filter FactsHarnessTests/fullRun
 ///
 /// `replay=` takes `spikes/people/export_replay.py`'s output (the spike's recorded Haiku calls); `live=claude:<model>` or
-/// `live=codex:<model>` calls a real model through the subscription CLIs and also needs `FUNES_FACTS_HARNESS_LIVE=1`,
+/// `live=codex:<model>` calls a real model through the subscription CLIs (`live=lmstudio:<model>`, a local LM Studio model
+/// through the app's OpenAI-compatible client, at FUNES_LMSTUDIO_BASE) and also needs `FUNES_FACTS_HARNESS_LIVE=1`,
 /// set only with the author's go-ahead (Phase 13 plan: cloud runs on fixtures need it). `orders=natural` plays each
 /// story once; `only=x01,x02` plays those stories; `schedule=1` with `replay=` plays Swift's own schedule (the facts lane,
 /// reconciling after each memory) answered from the recording, to count calls. Lines go to `<out>/<label>/<set>.jsonl`, which `RESULTS_DIR=<out> python3 spikes/people/score.py --set
@@ -157,10 +158,17 @@ import Testing
             // A full model id: a qualification record never matches an alias.
             let model = parts.count > 1 ? parts[1] : "claude-haiku-5-5"
             // Every live call is recorded (13e.2), so the read replays with `calls=`.
-            let client: any GenerationProvider = parts[0] == "codex"
-                ? CodexClient(executable: o["executable"] ?? "codex", model: model)
-                : ClaudeCodeClient(executable: o["executable"] ?? "claude", model: model)
-            label = "swift-\(parts[0])-\(model)" + (o["tag"].map { "-" + $0 } ?? "")
+            let client: any GenerationProvider
+            switch parts[0] {
+            case "codex": client = CodexClient(executable: o["executable"] ?? "codex", model: model)
+            case "lmstudio":
+                // A local LM Studio model through the app's own client (FUNES_LMSTUDIO_BASE when it isn't on LM Studio's port).
+                var endpoint = ProviderEndpoint.lmStudio()
+                if let base = ProcessInfo.processInfo.environment["FUNES_LMSTUDIO_BASE"].flatMap(URL.init(string:)) { endpoint.baseURL = base }
+                client = try OpenAICompatibleClient(endpoint: endpoint, model: model, apiKey: nil)
+            default: client = ClaudeCodeClient(executable: o["executable"] ?? "claude", model: model)
+            }
+            label = "swift-\(parts[0])-\(model.replacingOccurrences(of: "/", with: "_"))" + (o["tag"].map { "-" + $0 } ?? "")
             callRecorder = try FactsHarness.CallRecorder(client, file: out.appending(path: label).appending(path: "\(set)-calls.jsonl"))
             provider = FactsHarness.ModelsSeen(callRecorder!)
         } else if let path = o["calls"] {
