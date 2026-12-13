@@ -21,6 +21,7 @@ enum ProviderText {
         case .rateLimited?: String(localized: "The provider says to slow down. Try again later.")
         case .server(let status)?: String(localized: "The provider answered with an error (\(status)).")
         case .invalidOutput?: String(localized: "The model's answer wasn't usable. Try another model.")
+        case .outputLimit?: String(localized: "The model's answer ran past its length limit. Try again, or try another model.")
         case .refused?: String(localized: "The model declined.")
         case .timeout?: String(localized: "No answer in time.")
         case .insecureEndpoint?: String(localized: "Cloud providers need an https:// address.")

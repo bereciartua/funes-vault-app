@@ -227,6 +227,7 @@ public final class CompanionHandlers: Sendable {
         case .vault: CompanionError(.internalError)
         case .secretInSearch: CompanionError(.modelUnavailable, reason: "secret_in_search")
         case .invalidOutput: CompanionError(.modelUnavailable, reason: "invalid_output")
+        case .outputLimit: CompanionError(.modelUnavailable, reason: "output_limit")
         case .provider(.unauthorized): CompanionError(.modelUnavailable, reason: "not_signed_in")
         case .provider(.rateLimited): CompanionError(.modelUnavailable, reason: "plan_limit")
         case .needsUpdate: CompanionError(.modelUnavailable, reason: "needs_update")

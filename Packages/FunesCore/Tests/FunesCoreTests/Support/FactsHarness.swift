@@ -185,6 +185,7 @@ enum FactsHarness {
         case .rateLimited: return "rate_limited"
         case let .server(status): return "server_\(status)"
         case .invalidOutput: return "invalid_output"
+        case .outputLimit: return "output_limit"
         case .refused: return "refused"
         case .timeout: return "timeout"
         case .insecureEndpoint: return "insecure_endpoint"
@@ -205,6 +206,7 @@ enum FactsHarness {
         case "transport": .transport
         case "cap_reached": .capReached
         case "invalid_output": .invalidOutput
+        case "output_limit": .outputLimit
         case "insecure_endpoint": .insecureEndpoint
         default: code.hasPrefix("server_") ? .server(status: Int(code.dropFirst(7)) ?? 500) : .transport
         }

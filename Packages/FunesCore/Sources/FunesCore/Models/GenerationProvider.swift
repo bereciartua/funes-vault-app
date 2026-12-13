@@ -158,6 +158,9 @@ public enum ProviderError: Error, Sendable, Equatable {
     case server(status: Int)
     /// The response wasn't the JSON the schema promised.
     case invalidOutput
+    /// The model stopped at the request's output limit before its answer was complete (`finish_reason: length`,
+    /// `stop_reason: max_tokens`): a reasoning model can spend the limit before it answers. Retried like `invalidOutput`.
+    case outputLimit
     /// The model declined.
     case refused
     case timeout

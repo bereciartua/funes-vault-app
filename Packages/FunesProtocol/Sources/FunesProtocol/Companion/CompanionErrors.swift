@@ -184,7 +184,7 @@ public enum CompanionErrorCode: String, Codable, Sendable, CaseIterable {
     /// `memories.answer`: today's cloud requests are used up.
     case capReached = "cap_reached"
     /// `memories.answer`: the model couldn't answer; `reason` says why (`not_signed_in`,
-    /// `needs_update`, `plan_limit`, `provider_error`, `invalid_output`, `tool_blocked`,
+    /// `needs_update`, `plan_limit`, `provider_error`, `invalid_output`, `output_limit`, `tool_blocked`,
     /// `secret_in_search`).
     case modelUnavailable = "model_unavailable"
     /// `memories.answer`: the model took longer than 45 s.

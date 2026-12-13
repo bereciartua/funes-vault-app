@@ -4,6 +4,12 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Fixed
+
+- **Local models that reason (such as Qwen4 in LM Studio)** sometimes ran out of room before they answered, because their reasoning counts against the answer's length limit. That failed about 2–4% of New memories, tidy-up and Facts requests, and some search answers. A local server now gets room for at least 16,384 tokens; cloud models keep each task's limit.
+- **An answer cut off at its length limit** now says so ("ran past its length limit") instead of "wasn't usable", and is retried like one that wasn't usable.
+- Funes now records the model that answered each request to an LM Studio, Ollama, OpenAI-compatible or Anthropic account, as it already did for Claude Code and Codex.
+
 ## [0.6.2] - 2026-12-12
 
 ### Fixed

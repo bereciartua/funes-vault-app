@@ -356,7 +356,7 @@ final class AnswerProvider: GenerationProvider {
     @Test func failuresMapToTheirCodes() async throws {
         let env = try Env()
         let m = try env.memory("Coffee", "Flat white.")
-        for (error, expected) in [(ProviderError.timeout, SearchAnswerError.timeout), (.invalidOutput, .invalidOutput),
+        for (error, expected) in [(ProviderError.timeout, SearchAnswerError.timeout), (.invalidOutput, .invalidOutput), (.outputLimit, .outputLimit),
                                   (.unauthorized, .provider(.unauthorized)), (.capReached, .capReached)] {
             let provider = AnswerProvider(failure: error)
             await #expect(throws: expected) {
@@ -364,6 +364,7 @@ final class AnswerProvider: GenerationProvider {
             }
         }
         #expect(SearchAnswerError.provider(.unauthorized).code == "not_signed_in" && SearchAnswerError.timeout.code == "model_timeout")
+        #expect(SearchAnswerError.outputLimit.code == "output_limit")
         // No model for Search answers: no fallback, no answer.
         await #expect(throws: SearchAnswerError.provider(.unavailable)) {
             try await env.answerer.answer("coffee", ids: [m.id], router: ModelRouter(classifier: nil, onDevice: nil), now: t0)
