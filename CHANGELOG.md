@@ -4,6 +4,10 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Changed
+
+- **Search answers now recommends Qwen4-35B-A3B in LM Studio** (`qwen/qwen4-35b-a3b`): it passed every search-answer test, with the best recall and the fastest answers Funes has measured. It isn't recommended for Facts or the other tasks.
+
 ### Fixed
 
 - **Local models that reason (such as Qwen4 in LM Studio)** sometimes ran out of room before they answered, because their reasoning counts against the answer's length limit. That failed about 2–4% of New memories, tidy-up and Facts requests, and some search answers. A local server now gets room for at least 16,384 tokens; cloud models keep each task's limit.

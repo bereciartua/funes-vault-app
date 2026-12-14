@@ -130,14 +130,25 @@ public enum AIJob: String, Codable, Sendable, CaseIterable {
 
     /// Whether Funes measured a model for this job, so its picker lists it first, as *Recommended* (ADR-0030, amended
     /// 2026-11-24): New memories' and the tidy-up's auto-apply measurements (by model id), and for Search answers the
-    /// answer models Facts' answer gates ran (`<provider>/<model>`). Any other model can still be chosen.
+    /// answer models Facts' answer gates ran and those that passed Spike G (`<provider>/<model>`). Any other model can
+    /// still be chosen.
     public func isRecommended(_ model: String, provider: ProviderID) -> Bool {
         switch self {
         case .newMemories: NewMemoryAutoApply.measured[model] != nil
         case .tidyUp: TidyUpAutoApply.measured[model] != nil
-        case .searchAnswers: FactsQualification.bundled.records.contains { $0.answerModels.contains("\(provider.rawValue)/\(model)") }
+        case .searchAnswers:
+            SearchAnswerMeasurements.spikeG.contains("\(provider.rawValue)/\(model)")
+                || FactsQualification.bundled.records.contains { $0.answerModels.contains("\(provider.rawValue)/\(model)") }
         }
     }
+}
+
+/// Search answers' models that passed Spike G's gates without a Facts answer record, by `<provider>/<model>`: they're
+/// recommended for Search answers, beside the answer models Facts' answer gates ran (spike results, 13 Dec 2026).
+/// Qwen4-35B-A3B on LM Studio passed every Spike G gate (correct claims 97%, every abstention, every answerable
+/// question answered, p50 1.0 s) but not Facts' 13d answer gates (wrong-person claims resting on learned facts).
+public enum SearchAnswerMeasurements {
+    public static let spikeG: Set<String> = ["lmstudio/qwen/qwen4-35b-a3b"]
 }
 
 /// A job's choice (ADR-0030 §6): it follows New memories, it's Apple on-device, or an account and
