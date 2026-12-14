@@ -253,6 +253,15 @@ import Testing
                                        blocked: Self.noBlocks)
         #expect(answers.first { $0.account == "claude-code" }?.recommended == ["claude-haiku-5-5"])
         #expect(answers.first { $0.account == "codex" }?.recommended == ["gpt-5.6-terra"])
+        // And the models that passed Spike G alone: Qwen4 on LM Studio, for Search answers only.
+        s.upsert(AIAccount(endpoint: .lmStudio(), name: "LM Studio"))
+        s.setDiscovered(["google/gemma-4-12b", "qwen/qwen4-35b-a3b"], for: "lmstudio")
+        let local = s.pickerSections(.searchAnswers, installedPlans: [], hasKey: { _ in true }, planStatus: [:], blocked: Self.noBlocks)
+            .first { $0.account == "lmstudio" }!
+        #expect(local.recommended == ["qwen/qwen4-35b-a3b"] && local.models == ["qwen/qwen4-35b-a3b", "google/gemma-4-12b"])
+        let localTidy = s.pickerSections(.tidyUp, installedPlans: [], hasKey: { _ in true }, planStatus: [:], blocked: Self.noBlocks)
+            .first { $0.account == "lmstudio" }!
+        #expect(localTidy.recommended.isEmpty)
         // New memories measured none yet: nothing recommended, every model listed.
         let capture = s.pickerSections(.newMemories, installedPlans: [.codex], hasKey: { _ in true }, planStatus: [:], blocked: Self.noBlocks)
         let none = capture.allSatisfy { $0.recommended.isEmpty }
