@@ -4,6 +4,8 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-20
+
 ### Changed
 
 - **Search answers now recommends Qwen4-35B-A3B in LM Studio** (`qwen/qwen4-35b-a3b`): it passed every search-answer test, with the best recall and the fastest answers Funes has measured. It isn't recommended for Facts or the other tasks.
@@ -434,7 +436,8 @@ The first public preview of Funes Vault for the Mac: a menu bar app that keeps y
 - **Licences in the app**: the bundled embedding model ships inside the app with its MIT licence, and the app includes the licence texts of GRDB.swift, Sparkle and the model alongside its own `LICENSE` and `NOTICE`.
 - **Open source**: the code, the product definition in `spec/`, and the tests are public under the Apache License 2.0. See [Testing](docs/TESTING.md) for what has been checked.
 
-[Unreleased]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/bereciartua/funes-vault-app/compare/v0.5.2...v0.6.0
