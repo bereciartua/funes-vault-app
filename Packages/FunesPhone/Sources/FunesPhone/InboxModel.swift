@@ -115,7 +115,8 @@ public final class InboxModel {
     /// Applies the card's own action: Save on a swipe, or from its screen with the card's choice
     /// (`mode`, `keep` for a conflict's Keep This), Edit & Save's `edits`, and the `revision` it
     /// showed. True once the Mac has it. Never while the Mac is processing it. A split reads the
-    /// list again: its pieces that change other memories join it.
+    /// list again: it changes other memories, and a Mac from before Apply All left its pieces
+    /// that change them in the Inbox.
     @discardableResult
     public func save(_ id: UUID, mode: InboxApplyMode? = nil, keep: UUID? = nil, edits: MemoryChanges? = nil,
                      revision: String? = nil) async -> Bool {

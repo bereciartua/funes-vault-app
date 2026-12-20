@@ -232,7 +232,7 @@ final class InboxModel {
 
     /// Apply N / Reject N with per-item results (FR-I-03): "12 applied, 1 blocked by the secret
     /// scanner". Each row applies as its own action; conflicts (which need an answer), rows
-    /// outside an agent's scope and failed splits are left for the user, and cards still
+    /// outside an agent's scope (or splits with such a piece) and failed splits are left for the user, and cards still
     /// processing are skipped.
     func bulk(apply: Bool, _ items: [Suggestion]) async {
         var done = 0, secrets = 0, changed = 0, left = 0, failed = 0, waiting = 0
@@ -244,6 +244,13 @@ final class InboxModel {
                         continue
                     }
                     guard item.action != .conflict, !item.outsideScope, processing[item.id] == nil else {
+                        left += 1
+                        continue
+                    }
+                    // A split applies its pieces too: one with a piece outside an agent's scope is left
+                    // for the user, as that piece would be on its own (access policy §5.3).
+                    if item.action == .split,
+                       (try await services.suggestions.pieces(groupID: item.id)).contains(where: \.outsideScope) {
                         left += 1
                         continue
                     }

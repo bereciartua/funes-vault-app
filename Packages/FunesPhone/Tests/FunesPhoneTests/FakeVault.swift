@@ -16,6 +16,9 @@ final class FakeVault: CompanionCalling, @unchecked Sendable {
     private(set) var applied: [InboxApplyParams] = []
     private(set) var rejected: [UUID] = []
     private(set) var reviewedAgain: [UUID] = []
+    /// A Mac from before Apply All: applying a split leaves its pieces that change other memories
+    /// in the Inbox. Set before use.
+    var legacySplits = false
     /// What `inbox.get` adds to a suggestion, by id; its revision is the Mac's to change.
     private var details: [UUID: InboxDetail] = [:]
     private(set) var searches: [MemorySearchParams] = []
@@ -248,8 +251,8 @@ final class FakeVault: CompanionCalling, @unchecked Sendable {
             if suggestions[index].action == .conflict, params.mode == nil { throw .method(CompanionError(.unsupportedAction)) }
             let split = suggestions[index].action == .split ? details[params.suggestionId]?.pieces ?? [] : []
             suggestions.remove(at: index)
-            // A split's pieces that change other memories join the Inbox.
-            suggestions += split.filter { $0.action != .create }
+            // As a Mac from before Apply All did: a split's pieces that change other memories join the Inbox.
+            if legacySplits { suggestions += split.filter { $0.action != .create } }
             applied.append(params)
             return InboxApplied(memoryId: UUID())
         case .inboxReject:

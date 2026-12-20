@@ -2661,6 +2661,9 @@
     "Apply All" : {
 
     },
+    "Apply All makes these changes, saves any new pieces and archives the original." : {
+
+    },
     "Apply changes automatically" : {
 
     },
@@ -6507,9 +6510,6 @@
 
     },
     "Piece: %@" : {
-
-    },
-    "Pieces that change other memories stay in your Inbox to review on their own." : {
 
     },
     "Place" : {

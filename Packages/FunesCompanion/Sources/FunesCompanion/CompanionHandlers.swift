@@ -417,9 +417,13 @@ public final class CompanionHandlers: Sendable {
         for t in try await suggestions.targets(suggestionID: s.id) where t.memoryID != s.targetMemoryID {
             refs.append((t.memoryID, Self.role(t.role)))
         }
+        let pieces = s.action == .split ? try await suggestions.pieces(groupID: s.id) : []
+        // A split also changes the memories its update and removal pieces name (memory processing §5.6).
+        for piece in pieces where piece.action == .update || piece.action == .archive {
+            if let id = piece.targetMemoryID, !refs.contains(where: { $0.id == id }) { refs.append((id, .target)) }
+        }
         let byID = Dictionary(uniqueKeysWithValues: try services.store.memories(ids: refs.map(\.id)).map { ($0.id, $0) })
         let memories = refs.compactMap { ref in byID[ref.id].map { InboxMemory(role: ref.role, memory: $0) } }
-        let pieces = s.action == .split ? try await suggestions.pieces(groupID: s.id) : []
         let record = TidyUpRecord.decode(s)
         let tidyUp = record.map { r in
             InboxTidyUp(reason: r.reason, archiveReason: r.archiveReason.flatMap { InboxArchiveReason(rawValue: $0.rawValue) },
@@ -454,13 +458,13 @@ public final class CompanionHandlers: Sendable {
     }
 
     /// `inbox.get`'s revision: the suggestion's fields and action, its memories' ids, roles, stored
-    /// and current versions (a missing one is -1), and a split's pieces. An edit or a Review Again
-    /// on the Mac changes it.
+    /// and current versions (a missing one is -1), and a split's pieces with the memory each changes
+    /// and its stored and current versions. An edit or a Review Again on the Mac changes it.
     static func revision(of s: Suggestion, suggestions: SuggestionService, store: VaultStore) async throws -> String {
         let targets = try await suggestions.targets(suggestionID: s.id)
-        let ids = (s.targetMemoryID.map { [$0] } ?? []) + targets.map(\.memoryID)
-        let current = Dictionary(try store.memories(ids: ids).map { ($0.id, $0.version) }, uniquingKeysWith: { a, _ in a })
         let pieces = s.action == .split ? try await suggestions.pieces(groupID: s.id) : []
+        let ids = (s.targetMemoryID.map { [$0] } ?? []) + targets.map(\.memoryID) + pieces.compactMap(\.targetMemoryID)
+        let current = Dictionary(try store.memories(ids: ids).map { ($0.id, $0.version) }, uniquingKeysWith: { a, _ in a })
         return revision(of: s, targets: targets, current: current, pieces: pieces)
     }
 
@@ -472,7 +476,9 @@ public final class CompanionHandlers: Sendable {
 
     static func revision(of s: Suggestion, targets: [SuggestionTarget], current: [UUID: Int], pieces: [Suggestion]) -> String {
         struct Ref: Encodable { var id: String, role: String, stored: Int?, current: Int }
-        struct Piece: Encodable { var id: String, action: String, title: String, body: String }
+        struct Piece: Encodable {
+            var id: String, action: String, title: String, body: String, target: String?, targetVersion: Int?, targetCurrent: Int?
+        }
         struct Canonical: Encodable {
             var save: String, refs: [Ref], pieces: [Piece], targetVersion: Int?
         }
@@ -481,7 +487,9 @@ public final class CompanionHandlers: Sendable {
         let canonical = Canonical(
             save: CompanionApprovals.revision(of: s),
             refs: refs.map { Ref(id: $0.id.uuidString.lowercased(), role: $0.role, stored: $0.stored, current: current[$0.id] ?? -1) },
-            pieces: pieces.map { Piece(id: $0.id.uuidString.lowercased(), action: $0.action.rawValue, title: $0.title, body: $0.body) },
+            pieces: pieces.map { Piece(id: $0.id.uuidString.lowercased(), action: $0.action.rawValue, title: $0.title, body: $0.body,
+                                       target: $0.targetMemoryID?.uuidString.lowercased(), targetVersion: $0.targetMemoryVersion,
+                                       targetCurrent: $0.targetMemoryID.map { current[$0] ?? -1 }) },
             targetVersion: s.targetMemoryVersion)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -529,7 +537,7 @@ public final class CompanionHandlers: Sendable {
     }
 
     func reviewAgain(_ params: SuggestionID, device: UUID, now: Date) async throws -> EmptyResult {
-        try await services.suggestions.reviewAgain(suggestionID: params.suggestionId)
+        try await services.suggestions.reviewAgain(suggestionID: params.suggestionId, now: now)
         logRead("suggestion_reviewed_again", device: device, now: now, ids: [params.suggestionId])
         return EmptyResult()
     }

@@ -541,20 +541,24 @@ import Testing
         #expect(m.similar.isEmpty)  // its own sources aren't look-alikes
         #expect(try await h.result(InboxGet.self, SuggestionID(suggestionId: create), phone: phone).similar.map(\.id) == [kept.id])
         let sp = try await h.result(InboxGet.self, SuggestionID(suggestionId: split), phone: phone)
-        #expect(sp.memories.map(\.memory.id) == [original.id] && sp.pieces.map(\.action) == [.create, .update])
+        // The memory its update piece changes comes after the original.
+        #expect(sp.memories.map(\.memory.id) == [original.id, kept.id] && sp.pieces.map(\.action) == [.create, .update])
+        #expect(sp.memories.map(\.role) == [.target, .target] && !sp.stale)
         let rows = h.activity.events.dropFirst(before)
         #expect(rows.map(\.event) == Array(repeating: "inbox_viewed", count: 4) && rows.first?.ids == [archive])
         #expect(!rows.contains { String(describing: $0).contains(marker) })
 
-        // Split: its update piece joins the Inbox once the split is applied.
-        #expect(try await h.result(InboxList.self, InboxListParams(), phone: phone).items.contains { $0.id == piece } == false)
-        _ = try await h.result(InboxApply.self, InboxApplyParams(suggestionId: split, revision: sp.revision), phone: phone)
-        #expect(try await h.result(InboxList.self, InboxListParams(), phone: phone).items.contains { $0.id == piece })
         _ = try await h.result(InboxApply.self, InboxApplyParams(suggestionId: archive, revision: a.revision), phone: phone)
         #expect(try h.store.memory(id: copy.id)?.status == .archived)
         await #expect(throws: CompanionError(.notFound)) {
             try await h.result(InboxGet.self, SuggestionID(suggestionId: archive), phone: phone)
         }
+
+        // Split: its update piece is applied with it (memory processing §5.6), never left behind.
+        #expect(try await h.result(InboxList.self, InboxListParams(), phone: phone).items.contains { $0.id == piece } == false)
+        _ = try await h.result(InboxApply.self, InboxApplyParams(suggestionId: split, revision: sp.revision), phone: phone)
+        #expect(try h.store.memory(id: kept.id)?.body == "Oat flat white" && h.store.memory(id: original.id)?.status == .archived)
+        #expect(try await h.result(InboxList.self, InboxListParams(), phone: phone).items.contains { $0.id == piece } == false)
     }
 
     /// ADR-0031 §1, §3: the card's choices: Keep Both (never the tidy-up's), a conflict's Keep This

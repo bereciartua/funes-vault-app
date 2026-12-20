@@ -4,12 +4,15 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-20
+
 ### Changed
 
 - **Search answers now recommends Qwen4-35B-A3B in LM Studio** (`qwen/qwen4-35b-a3b`): it passed every search-answer test, with the best recall and the fastest answers Funes has measured. It isn't recommended for Facts or the other tasks.
 
 ### Fixed
 
+- **"Split into 0" in the Inbox:** the tidy-up could suggest splitting a memory whose every claim was already saved or belonged in another memory, and the card's button read "Split into 0" and did nothing. Its updates to those memories were hidden behind it and lost if you rejected it. Splitting a memory now applies everything the card shows: the button reads **Apply All** when a piece updates or removes another memory, and it makes those changes, saves the new pieces and archives the original together, on the Mac and the iPhone. Each update piece shows its change on the card, and the badges name the memory they update instead of showing empty quotes.
 - **Local models that reason (such as Qwen4 in LM Studio)** sometimes ran out of room before they answered, because their reasoning counts against the answer's length limit. That failed about 2–4% of New memories, tidy-up and Facts requests, and some search answers. A local server now gets room for at least 16,384 tokens; cloud models keep each task's limit.
 - **An answer cut off at its length limit** now says so ("ran past its length limit") instead of "wasn't usable", and is retried like one that wasn't usable.
 - Funes now records the model that answered each request to an LM Studio, Ollama, OpenAI-compatible or Anthropic account, as it already did for Claude Code and Codex.
@@ -433,7 +436,8 @@ The first public preview of Funes Vault for the Mac: a menu bar app that keeps y
 - **Licences in the app**: the bundled embedding model ships inside the app with its MIT licence, and the app includes the licence texts of GRDB.swift, Sparkle and the model alongside its own `LICENSE` and `NOTICE`.
 - **Open source**: the code, the product definition in `spec/`, and the tests are public under the Apache License 2.0. See [Testing](docs/TESTING.md) for what has been checked.
 
-[Unreleased]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/bereciartua/funes-vault-app/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/bereciartua/funes-vault-app/compare/v0.5.2...v0.6.0

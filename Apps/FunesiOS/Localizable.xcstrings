@@ -678,6 +678,12 @@
     "Any Sensitivity" : {
 
     },
+    "Apply All" : {
+
+    },
+    "Apply All makes these changes, saves any new pieces and archives the original." : {
+
+    },
     "Approvals" : {
 
     },
@@ -749,6 +755,9 @@
           }
         }
       }
+    },
+    "Before: %@" : {
+
     },
     "Beyond the session" : {
 
@@ -1669,9 +1678,6 @@
 
     },
     "Personal: health, money, family. Share rarely, and always ask." : {
-
-    },
-    "Pieces that change other memories stay in your Inbox to review on their own." : {
 
     },
     "Place" : {
