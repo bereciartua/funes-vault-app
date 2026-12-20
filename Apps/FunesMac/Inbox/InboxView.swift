@@ -283,16 +283,28 @@ struct SuggestionCard: View {
         case .split:
             if let target { quoted(String(localized: "Splits “\(target.title)” into \(pieces.count)"), target) }
             ForEach(pieces) { piece in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    ForEach(GroupText.badges(piece, target: nil, agentName: piece.agentID.map(model.agentName)), id: \.0) {
-                        Pill(label: $0.0, tone: $0.1)
+                let changes = piece.targetMemoryID.flatMap(memory)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        ForEach(GroupText.badges(piece, target: changes, agentName: piece.agentID.map(model.agentName)), id: \.0) {
+                            Pill(label: $0.0, tone: $0.1)
+                        }
+                        Text(piece.title).fontWeight(.medium) + Text(" · \(piece.body)").foregroundStyle(.secondary)
                     }
-                    Text(piece.title).fontWeight(.medium) + Text(" · \(piece.body)").foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    // An update piece shows its change, as its own card would: it's applied with the split.
+                    if piece.action == .update, let old = changes {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if old.title != piece.title { DiffRow(label: String(localized: "Title"), before: old.title, after: piece.title) }
+                            if old.body != piece.body { DiffRow(label: String(localized: "Text"), before: old.body, after: piece.body) }
+                        }
+                        .padding(.leading, 12)
+                    }
                 }
-                .font(.callout).lineLimit(2)
+                .font(.callout)
             }
             if pieces.contains(where: { $0.action == .update || $0.action == .archive }) {
-                Text(String(localized: "Pieces that change other memories stay in your Inbox to review on their own."))
+                Text(String(localized: "Apply All makes these changes, saves any new pieces and archives the original."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         case .merge:
@@ -402,8 +414,12 @@ struct SuggestionCard: View {
                 primary(String(localized: "Already Saved")).disabled(stale)
                     .help(String(localized: "Nothing changes: it's already in your vault."))
             case .split:
-                primary(String(localized: "Split into \(pieces.filter { $0.action == .create }.count)"))
-                    .disabled(stale || !pieces.contains { $0.action == .create })
+                // Only new pieces: "Split into 2". Any that change other memories: Apply All, which
+                // applies them too (memory processing §5.6).
+                let created = pieces.filter { $0.action == .create }.count
+                let changing = pieces.contains { $0.action == .update || $0.action == .archive }
+                primary(changing ? String(localized: "Apply All") : String(localized: "Split into \(created)"))
+                    .disabled(stale || (created == 0 && !changing))
             case .merge:
                 primary(String(localized: "Merge")).disabled(stale || incomplete)
             case .conflict:
@@ -475,8 +491,10 @@ struct SuggestionCard: View {
         form = inbox.draft(for: suggestion)
         if let id = suggestion.targetMemoryID { target = try? services.store.memory(id: id) }
         others = (try? await services.suggestions.targets(suggestionID: suggestion.id)) ?? []
-        memories = Dictionary(uniqueKeysWithValues: ((try? services.store.memories(ids: others.map(\.memoryID))) ?? []).map { ($0.id, $0) })
         pieces = suggestion.action == .split ? (try? await services.suggestions.pieces(groupID: suggestion.id)) ?? [] : []
+        // The memories a split's pieces update, remove or already hold, for their names and changes.
+        let refs = others.map(\.memoryID) + pieces.compactMap(\.targetMemoryID)
+        memories = Dictionary(((try? services.store.memories(ids: refs)) ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         stale = (try? await services.suggestions.isStale(suggestion)) ?? false
         guard suggestion.action == .create || suggestion.action == .update || suggestion.action == .merge else {
             similar = []

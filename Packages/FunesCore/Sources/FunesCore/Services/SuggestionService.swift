@@ -368,7 +368,7 @@ public final class SuggestionService: Sendable {
         if Self.targetPurged(suggestion) { return true }
         return try await store.writer.read { db in
             do {
-                _ = try Self.checked(db, Self.refs(db, suggestion))
+                _ = try Self.checked(db, Self.allRefs(db, suggestion))
                 return false
             } catch VaultError.targetChanged {
                 return true
@@ -379,8 +379,9 @@ public final class SuggestionService: Sendable {
     /// Review Again for a stale suggestion (domain model: stale → Apply shows the current memory
     /// and asks again): records its memories' current versions, so the next Apply checks against
     /// what the card shows now. A memory that is no longer active can't be reviewed again:
-    /// `targetChanged`, and the suggestion stays as it was.
-    public func reviewAgain(suggestionID: UUID) async throws {
+    /// `targetChanged`, and the suggestion stays as it was; for a split, only its original: a
+    /// piece whose memory is gone is settled instead.
+    public func reviewAgain(suggestionID: UUID, now: Date = Date()) async throws {
         try await store.writer.write { db in
             guard let s = try Self.fetch(db, id: suggestionID) else { throw VaultError.notFound }
             guard s.status == .pending else { throw VaultError.invalidState }
@@ -394,15 +395,28 @@ public final class SuggestionService: Sendable {
                 try db.execute(sql: "UPDATE suggestion_target SET memory_version = ? WHERE suggestion_id = ? AND memory_id = ?",
                                arguments: [m.version, suggestionID.db, id.db])
             }
+            // A split's pieces that change other memories are applied with it: they're reviewed again
+            // too. One whose memory is gone is settled, so it doesn't hold back the rest: a removal
+            // already happened, and an update has nothing left to change.
+            for piece in try Self.changingPieces(db, s) {
+                guard let target = piece.targetMemoryID, let m = try MemoryStore.fetch(db, id: target), m.status == .active else {
+                    try db.execute(sql: "UPDATE suggestion SET status = ?, decided_at = ?, result_memory_id = ? WHERE id = ?",
+                                   arguments: [piece.action == .archive ? "applied" : "rejected", now,
+                                               piece.action == .archive ? piece.targetMemoryID?.db : nil, piece.id.db])
+                    continue
+                }
+                try db.execute(sql: "UPDATE suggestion SET target_memory_version = ? WHERE id = ?", arguments: [m.version, piece.id.db])
+            }
         }
     }
 
     /// Applies the suggestion as its own action, in one transaction with its status (FR-I-02):
     /// `create` saves a memory; `update` changes its target (Replace) or saves a new memory
-    /// (Keep both); `archive` archives its target; `duplicate` changes nothing; `split` saves its
-    /// pending pieces and archives the original; `merge` saves one memory and archives its
-    /// sources; `conflict` keeps the memory the user chose. Every memory changed or archived
-    /// must still be active at the version the suggestion was made on (`targetChanged`).
+    /// (Keep both); `archive` archives its target; `duplicate` changes nothing; `split` saves its new
+    /// pieces, applies those that update or remove another memory, and archives the original;
+    /// `merge` saves one memory and archives its sources; `conflict` keeps the memory the user
+    /// chose. Every memory changed or archived must still be active at the version the suggestion
+    /// was made on (`targetChanged`).
     /// New text goes through validation and the secret scanner again. A new input still being
     /// split is refused (`processing`, memory processing §5.2).
     ///
@@ -437,11 +451,12 @@ public final class SuggestionService: Sendable {
     /// The suggestion with what it refers to, read in the caller's transaction.
     static func snapshot(_ db: Database, _ s: Suggestion) throws -> SuggestionSnapshot {
         let targets = try extraTargets(db, suggestionID: s.id)
-        let ids = (s.targetMemoryID.map { [$0] } ?? []) + targets.map(\.memoryID)
+        let pieces = s.action == .split ? try pieces(db, groupID: s.id) : []
+        // With the memories a split's pieces change, which its apply changes too.
+        let ids = (s.targetMemoryID.map { [$0] } ?? []) + targets.map(\.memoryID) + pieces.compactMap(\.targetMemoryID)
         var versions: [UUID: Int] = [:]
         for m in try MemoryStore.fetch(db, ids: ids) { versions[m.id] = m.version }
-        return SuggestionSnapshot(suggestion: s, targets: targets, memoryVersions: versions,
-                                  pieces: s.action == .split ? try pieces(db, groupID: s.id) : [])
+        return SuggestionSnapshot(suggestion: s, targets: targets, memoryVersions: versions, pieces: pieces)
     }
 
     /// A memory the suggestion refers to, at the version it was made on (nil: made before v0.3,
@@ -476,6 +491,23 @@ public final class SuggestionService: Sendable {
             refs.append(Ref(memoryID: t.memoryID, version: t.memoryVersion, role: t.role))
         }
         return refs
+    }
+
+    /// A split's pending pieces that update or remove another memory, which its apply changes too.
+    static func changingPieces(_ db: Database, _ s: Suggestion) throws -> [Suggestion] {
+        guard s.action == .split else { return [] }
+        return try pieces(db, groupID: s.id).filter { $0.action == .update || $0.action == .archive }
+    }
+
+    /// `refs`, and for a split the memories its pieces change: what Apply checks, so what makes the card stale.
+    static func allRefs(_ db: Database, _ s: Suggestion) throws -> [Ref] {
+        var out = try refs(db, s)
+        for piece in try changingPieces(db, s) {
+            // A piece whose target was deleted for good can't apply.
+            guard piece.targetMemoryID != nil else { throw VaultError.targetChanged }
+            out += try refs(db, piece)
+        }
+        return out
     }
 
     /// The memories, each still active at its version; otherwise `targetChanged`.
@@ -583,14 +615,45 @@ public final class SuggestionService: Sendable {
             guard mode == nil else { throw VaultError.unsupportedAction }
             guard let target = refs.first(where: { $0.role == .target }),
                   let original = try checked(db, refs)[target.memoryID] else { throw VaultError.targetChanged }
-            // New pieces become memories and a piece already in the vault is settled; a piece that
-            // updates or removes another memory stays in the Inbox as its own suggestion.
+            // Everything the card shows, together or not at all (memory processing §5.6): new pieces
+            // become memories, a piece that updates or removes another memory changes it, a piece
+            // already in the vault is settled, and the original is archived.
             let all = try pieces(db, groupID: s.id)
+            guard all.allSatisfy({ [.create, .update, .archive, .duplicate].contains($0.action) }) else {
+                throw VaultError.unsupportedAction
+            }
             let pieces = all.filter { $0.action == .create }
-            guard !pieces.isEmpty else { throw VaultError.invalidState }
+            let changes = all.filter { $0.action == .update || $0.action == .archive }
+            guard !pieces.isEmpty || !changes.isEmpty else { throw VaultError.invalidState }
+            // Two pieces changing one memory would each overwrite the other's change.
+            let changed = changes.compactMap(\.targetMemoryID)
+            guard changed.count == changes.count else { throw VaultError.targetChanged }
+            guard Set(changed).count == changed.count, !changed.contains(original.id) else { throw VaultError.invalidState }
             for duplicate in all where duplicate.action == .duplicate {
                 try db.execute(sql: "UPDATE suggestion SET status = 'applied', decided_at = ?, result_memory_id = ? WHERE id = ?",
                                arguments: [now, duplicate.targetMemoryID?.db, duplicate.id.db])
+            }
+            var changedIDs: [UUID] = []
+            for change in changes {
+                // As its own card would: Replace for an update (version-checked), Archive for a removal.
+                // An update is never below the original's or its target's level as they are now: either
+                // may have been raised since, and Review Again kept the piece's own (memory processing §5.6).
+                var edits = SuggestionEdit()
+                if change.action == .update, let id = change.targetMemoryID, let current = try MemoryStore.fetch(db, id: id) {
+                    edits.sensitivity = max(change.sensitivity ?? current.sensitivity, current.sensitivity, original.sensitivity)
+                }
+                let result = try applyAction(db, change, edits: edits, mode: nil, now: now, actor: actor)
+                try db.execute(sql: "UPDATE suggestion SET status = 'applied', decided_at = ?, result_memory_id = ? WHERE id = ?",
+                               arguments: [now, result.memoryID.db, change.id.db])
+                if change.action == .update {
+                    // It now holds part of the original: a correction to the original finds it, and
+                    // the user's fact corrections move with the text (§11.8).
+                    try MemoryStore.appendProvenance(db, memoryID: result.memoryID, event: .splitFrom, actor: actor, at: now,
+                                                     relatedMemoryID: original.id)
+                    try MemoryStore.appendProvenance(db, memoryID: original.id, event: .splitInto, actor: actor, at: now,
+                                                     relatedMemoryID: result.memoryID)
+                }
+                changedIDs += result.memoryIDs
             }
             var ids: [UUID] = []
             for piece in pieces {
@@ -610,7 +673,7 @@ public final class SuggestionService: Sendable {
             }
             try MemoryStore.setStatus(db, id: original.id, to: .archived, actor: actor, now: now)
             try applied(original.id)
-            return ApplyResult(memoryID: ids[0], memoryIDs: ids + [original.id], similarMemoryIDs: [])
+            return ApplyResult(memoryID: ids.first ?? changedIDs[0], memoryIDs: ids + changedIDs + [original.id], similarMemoryIDs: [])
 
         case .merge:
             guard mode == nil else { throw VaultError.unsupportedAction }

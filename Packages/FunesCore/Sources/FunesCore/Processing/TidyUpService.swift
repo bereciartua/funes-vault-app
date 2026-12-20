@@ -494,11 +494,15 @@ public struct TidyUpService: Sendable {
             """).map(Suggestion.from(row:))
         for s in pending where !holds.isHeld(s.id) {
             do {
-                _ = try SuggestionService.checked(db, SuggestionService.refs(db, s))
+                _ = try SuggestionService.checked(db, SuggestionService.allRefs(db, s))
             } catch VaultError.targetChanged {
                 try db.execute(sql: "DELETE FROM suggestion WHERE group_id = ?", arguments: [s.id.db])
                 try db.execute(sql: "DELETE FROM suggestion WHERE id = ?", arguments: [s.id.db])
                 try db.execute(sql: "DELETE FROM suggestion_group WHERE id = ?", arguments: [s.id.db])
+                // A split dropped for a memory its pieces change: its unchanged original is looked at again.
+                if s.action == .split, let id = s.targetMemoryID {
+                    try db.execute(sql: "UPDATE memory SET reconciled_version = NULL WHERE id = ?", arguments: [id.db])
+                }
             }
         }
     }
@@ -801,6 +805,9 @@ public struct TidyUpService: Sendable {
     /// (§9.5): the memories are re-checked at their versions, and every memory it touched is
     /// marked inspected at its new version, so the next run doesn't re-inspect it. A merge's or
     /// split's new memories are trusted only when everything they came from was (`trustResult`).
+    /// Every id the apply returns beyond the named ones counts as created, so a split is only
+    /// auto-applied when all its pieces are new (`split(_:)`): one that updates another memory would
+    /// mark that memory trusted.
     static func autoApply(_ db: Database, suggestionID: UUID, engine: String, runID: UUID, trustResult: Bool, now: Date) throws {
         guard let s = try SuggestionService.fetch(db, id: suggestionID) else { return }
         let named = try SuggestionService.refs(db, s).map(\.memoryID)

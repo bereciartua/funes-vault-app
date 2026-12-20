@@ -436,8 +436,15 @@ public final class DemoVault: CompanionCalling, CaptureSender {
             for ref in card.refs where ref.role == .source { archive(ref.id) }
             return id
         case (.split, nil):
-            let ids = card.pieces.filter { $0.action == .create }.map { create($0.memoryChanges) }
-            guard let first = ids.first else { throw CompanionError(.conflict) }
+            // Everything the card shows (memory processing §5.6): updates and removals, then new pieces.
+            var ids: [UUID] = []
+            for piece in card.pieces where piece.action == .update || piece.action == .archive {
+                guard let target = piece.targetMemoryId else { continue }
+                ids.append(applySuggestion(piece.memoryChanges, action: piece.action, target: target, source: source,
+                                           label: item.sourceLabel, now: now, in: &state))
+            }
+            let created = card.pieces.filter { $0.action == .create }.map { create($0.memoryChanges) }
+            guard let first = created.first ?? ids.first else { throw CompanionError(.conflict) }
             if let target = item.targetMemoryId { archive(target) }
             return first
         case (.conflict, .keep):

@@ -370,7 +370,18 @@ struct InboxItemView: View {
                             Text(badge).font(.caption.weight(.medium)).foregroundStyle(piece.action == .archive ? .orange : .secondary)
                         }
                         if piece.outsideScope { OutsideScopeLabel(agent: piece.sourceLabel) }
+                        // An update piece is applied with the split: its target's old title and text show
+                        // struck through above the new.
+                        let old = piece.action == .update ? detail.memories.first { $0.memory.id == piece.targetMemoryId }?.memory : nil
+                        if let old, old.title != piece.title {
+                            Text(old.title).font(.subheadline).strikethrough().foregroundStyle(.secondary)
+                                .accessibilityLabel("Before: \(old.title)")
+                        }
                         Text(piece.title).font(.subheadline.weight(.medium))
+                        if let old, old.body != piece.body {
+                            Text(old.body).font(.subheadline).strikethrough().foregroundStyle(.secondary)
+                                .accessibilityLabel("Before: \(old.body)")
+                        }
                         Text(piece.body).font(.subheadline).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
@@ -379,7 +390,7 @@ struct InboxItemView: View {
                 Text("Into")
             } footer: {
                 if detail.pieces.contains(where: { $0.action == .update || $0.action == .archive }) {
-                    Text("Pieces that change other memories stay in your Inbox to review on their own.")
+                    Text("Apply All makes these changes, saves any new pieces and archives the original.")
                 }
             }
         case .merge:
@@ -467,8 +478,13 @@ struct InboxItemView: View {
         case .duplicate:
             Button("Already Saved") { Task { await answer(.save) } }.disabled(!ready)
         case .split:
+            // As on the Mac: Apply All when pieces change other memories, which it applies too.
             let count = detail?.pieces.filter { $0.action == .create }.count ?? 0
-            Button("Split into \(count)") { Task { await answer(.save) } }.disabled(!ready || count == 0)
+            let changing = detail?.pieces.contains { $0.action == .update || $0.action == .archive } ?? false
+            Button { Task { await answer(.save) } } label: {
+                if changing { Text("Apply All") } else { Text("Split into \(count)") }
+            }
+            .disabled(!ready || (count == 0 && !changing))
         case .merge:
             Button("Merge") { Task { await answer(.save) } }.disabled(!ready)
             Button("Edit & Merge…") { edit = Edit(draft: MemoryEditDraft(current), original: MemoryEditDraft(current), keep: nil) }

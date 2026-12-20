@@ -10,6 +10,7 @@ Notable changes to Funes Vault, newest first, in the [Keep a Changelog](https://
 
 ### Fixed
 
+- **"Split into 0" in the Inbox:** the tidy-up could suggest splitting a memory whose every claim was already saved or belonged in another memory, and the card's button read "Split into 0" and did nothing. Its updates to those memories were hidden behind it and lost if you rejected it. Splitting a memory now applies everything the card shows: the button reads **Apply All** when a piece updates or removes another memory, and it makes those changes, saves the new pieces and archives the original together, on the Mac and the iPhone. Each update piece shows its change on the card, and the badges name the memory they update instead of showing empty quotes.
 - **Local models that reason (such as Qwen4 in LM Studio)** sometimes ran out of room before they answered, because their reasoning counts against the answer's length limit. That failed about 2–4% of New memories, tidy-up and Facts requests, and some search answers. A local server now gets room for at least 16,384 tokens; cloud models keep each task's limit.
 - **An answer cut off at its length limit** now says so ("ran past its length limit") instead of "wasn't usable", and is retried like one that wasn't usable.
 - Funes now records the model that answered each request to an LM Studio, Ollama, OpenAI-compatible or Anthropic account, as it already did for Claude Code and Codex.

@@ -404,9 +404,11 @@ import Testing
     }
 
     /// `conflict` asks for the card: one still waiting stays, with the failure; one answered on the
-    /// Mac leaves; a split brings in its pieces that change other memories.
+    /// Mac leaves; a split reads the list again, which from a Mac before Apply All brings in its
+    /// pieces that change other memories.
     @Test func conflictRereadsTheListAndASplitRefreshesIt() async throws {
         let vault = FakeVault()
+        vault.legacySplits = true
         let a = vault.suggest("A")
         let piece = InboxItem(id: UUID(), origin: .consolidation, action: .update, sourceLabel: "Tidy-up", title: "Piece", body: "Body",
                               kind: .fact, categories: ["work"], sensitivity: .low, createdAt: t0)

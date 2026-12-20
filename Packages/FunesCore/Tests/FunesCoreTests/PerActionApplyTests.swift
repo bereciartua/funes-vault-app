@@ -119,6 +119,149 @@ import Testing
         #expect(try await s.suggestion(id: rejected)?.status == .rejected)
     }
 
+    /// The card the tidy-up showed with "Split into 0": nothing new, one piece already saved and two
+    /// that update other memories. Apply All makes both updates and archives the original
+    /// (memory processing §5.6).
+    @Test func splitWithNoNewPieceAppliesItsUpdatesAndArchivesTheOriginal() async throws {
+        let (v, s, _) = try Self.make()
+        let price = try v.memory("Bundle price", "The bundle is $34.99 a month")
+        let hbo = try v.memory("HBO Max via the bundle", "Switched to HBO Max Standard through the bundle")
+        let espn = try v.memory("ESPN add-on removal", "ESPN Select is scheduled for removal on 18 January")
+        let original = try v.memory("Unverified", "The bundle's charges and the ESPN removal were never verified.")
+        let split = try Self.suggestion(v, .split, title: original.title, target: original.id)
+        let saved = try Self.suggestion(v, .duplicate, title: price.title, target: price.id, groupID: split)
+        let first = try Self.suggestion(v, .update, title: "HBO Max via the bundle (unverified)",
+                                        body: "Switched to HBO Max Standard through the bundle; the charges were never verified",
+                                        target: hbo.id, groupID: split)
+        let second = try Self.suggestion(v, .update, title: espn.title,
+                                         body: "ESPN Select is scheduled for removal on 18 January; not yet confirmed",
+                                         target: espn.id, groupID: split)
+
+        let result = try await s.apply(suggestionID: split, now: t0.plus(minutes: 1))
+        #expect(result.memoryID == hbo.id && result.memoryIDs == [hbo.id, espn.id, original.id])
+        #expect(try v.store.memory(id: hbo.id)?.title == "HBO Max via the bundle (unverified)")
+        #expect(try v.store.memory(id: espn.id)?.body == "ESPN Select is scheduled for removal on 18 January; not yet confirmed")
+        #expect(try v.store.memory(id: price.id)?.version == 1)
+        #expect(try v.store.memory(id: original.id)?.status == .archived)
+        #expect(try v.count("SELECT COUNT(*) FROM memory") == 4)
+        for id in [split, saved, first, second] { #expect(try await s.suggestion(id: id)?.status == .applied) }
+        #expect(try await s.suggestion(id: first)?.resultMemoryID == hbo.id)
+        #expect(try await s.pending().isEmpty)
+    }
+
+    @Test func splitAppliesNewChangedAndRemovedPiecesTogether() async throws {
+        let (v, s, _) = try Self.make()
+        let editor = try v.memory("Editor", "Uses Emacs")
+        let old = try v.memory("Old team", "Works on the Atlas team")
+        let original = try v.memory("Dump", "Uses Vim now, left the Atlas team, lives in Lisbon")
+        let split = try Self.suggestion(v, .split, title: original.title, target: original.id)
+        try Self.suggestion(v, .create, title: "Lisbon", body: "Lives in Lisbon", groupID: split)
+        try Self.suggestion(v, .update, title: "Editor", body: "Uses Vim", target: editor.id, groupID: split)
+        try Self.suggestion(v, .archive, title: old.title, body: old.body, target: old.id, groupID: split)
+
+        let result = try await s.apply(suggestionID: split, now: t0.plus(minutes: 1))
+        let lisbon = try #require(try v.store.memory(id: result.memoryID))
+        #expect(lisbon.title == "Lisbon" && result.memoryIDs == [lisbon.id, editor.id, old.id, original.id])
+        #expect(try v.store.memory(id: editor.id)?.body == "Uses Vim")
+        #expect(try v.store.memories(ids: [old.id, original.id]).allSatisfy { $0.status == .archived })
+        #expect(try await s.pending().isEmpty)
+    }
+
+    /// A memory a piece changes was edited since: the card is stale and nothing is applied until
+    /// Review Again records it as it is now.
+    @Test func splitRefusesWhenAPieceTargetChanged() async throws {
+        let (v, s, _) = try Self.make()
+        let editor = try v.memory("Editor", "Uses Emacs")
+        let original = try v.memory("Dump", "Uses Vim now, lives in Lisbon")
+        let split = try Self.suggestion(v, .split, title: original.title, target: original.id)
+        try Self.suggestion(v, .create, title: "Lisbon", body: "Lives in Lisbon", groupID: split)
+        try Self.suggestion(v, .update, title: "Editor", body: "Uses Vim", target: editor.id, groupID: split)
+        let card = try #require(try await s.suggestion(id: split))
+        #expect(try await s.isStale(card) == false)
+
+        try v.store.updateMemory(id: editor.id, MemoryEdit(body: "Uses Helix"), now: t0.plus(minutes: 1))
+        #expect(try await s.isStale(card))
+        await #expect(throws: VaultError.targetChanged) { try await s.apply(suggestionID: split, now: t0.plus(minutes: 2)) }
+        #expect(try v.count("SELECT COUNT(*) FROM memory") == 2 && v.store.memory(id: original.id)?.status == .active)
+
+        try await s.reviewAgain(suggestionID: split)
+        #expect(try await s.isStale(card) == false)
+        _ = try await s.apply(suggestionID: split, now: t0.plus(minutes: 3))
+        #expect(try v.store.memory(id: editor.id)?.body == "Uses Vim" && v.store.memory(id: original.id)?.status == .archived)
+    }
+
+    /// An update piece is applied at no less than the original's level now, raised after the split
+    /// was made, and the memory it updates is linked to the original like a new piece.
+    @Test func splitUpdatesKeepTheOriginalsLevelAndLineage() async throws {
+        let (v, s, _) = try Self.make()
+        let editor = try v.memory("Editor", "Uses Emacs", sensitivity: .low)
+        let original = try v.memory("Dump", "Uses Vim now", sensitivity: .low)
+        let split = try Self.suggestion(v, .split, title: original.title, target: original.id)
+        try Self.suggestion(v, .update, title: "Editor", body: "Uses Vim", target: editor.id, groupID: split, sensitivity: .low)
+        try v.store.updateMemory(id: original.id, MemoryEdit(sensitivity: .sensitive), now: t0.plus(minutes: 1))
+        try await s.reviewAgain(suggestionID: split, now: t0.plus(minutes: 2))
+        _ = try await s.apply(suggestionID: split, now: t0.plus(minutes: 3))
+        #expect(try v.store.memory(id: editor.id)?.sensitivity == .sensitive)
+        #expect(try v.store.provenance(memoryID: editor.id).last?.event == .splitFrom)
+        #expect(try v.store.provenance(memoryID: editor.id).last?.relatedMemoryID == original.id)
+        #expect(try v.store.provenance(memoryID: original.id).filter { $0.event == .splitInto }.map(\.relatedMemoryID) == [editor.id])
+    }
+
+    /// A memory a piece changes was archived or deleted: Review Again settles that piece (a removal
+    /// as done, an update as rejected), and the rest can still be applied.
+    @Test func reviewAgainSettlesPiecesWhoseMemoryIsGone() async throws {
+        let (v, s, _) = try Self.make()
+        let editor = try v.memory("Editor", "Uses Emacs")
+        let old = try v.memory("Old team", "Works on the Atlas team")
+        let original = try v.memory("Dump", "Uses Vim now, left the Atlas team, lives in Lisbon")
+        let split = try Self.suggestion(v, .split, title: original.title, target: original.id)
+        try Self.suggestion(v, .create, title: "Lisbon", body: "Lives in Lisbon", groupID: split)
+        let update = try Self.suggestion(v, .update, title: "Editor", body: "Uses Vim", target: editor.id, groupID: split)
+        let removal = try Self.suggestion(v, .archive, title: old.title, body: old.body, target: old.id, groupID: split)
+        _ = try v.store.deleteMemory(id: editor.id, now: t0.plus(minutes: 1))
+        _ = try v.store.archiveMemory(id: old.id, now: t0.plus(minutes: 1))
+        let card = try #require(try await s.suggestion(id: split))
+        #expect(try await s.isStale(card))
+
+        try await s.reviewAgain(suggestionID: split, now: t0.plus(minutes: 2))
+        #expect(try await s.suggestion(id: update)?.status == .rejected)
+        #expect(try await s.suggestion(id: removal)?.status == .applied)
+        #expect(try await s.isStale(card) == false)
+        let result = try await s.apply(suggestionID: split, now: t0.plus(minutes: 3))
+        #expect(try v.store.memory(id: result.memoryID)?.title == "Lisbon" && v.store.memory(id: original.id)?.status == .archived)
+    }
+
+    /// The tidy-up drops a split whose piece's memory changed, and looks at its original again.
+    @Test func aDroppedSplitsOriginalIsLookedAtAgain() async throws {
+        let (v, s, _) = try Self.make()
+        let editor = try v.memory("Editor", "Uses Emacs")
+        let original = try v.memory("Dump", "Uses Vim now")
+        let split = try Self.suggestion(v, .split, title: original.title, target: original.id)
+        try Self.suggestion(v, .update, title: "Editor", body: "Uses Vim", target: editor.id, groupID: split)
+        try await v.store.writer.write { db in try db.execute(sql: "UPDATE memory SET reconciled_version = version") }
+        try v.store.updateMemory(id: editor.id, MemoryEdit(body: "Uses Helix"), now: t0.plus(minutes: 1))
+        try await v.store.writer.write { db in try TidyUpService.dropStale(db, holds: SuggestionHolds()) }
+        #expect(try await s.suggestion(id: split) == nil)
+        #expect(try v.count("SELECT COUNT(*) FROM memory WHERE id = ? AND reconciled_version IS NULL", [original.id.db]) == 1)
+    }
+
+    @Test func splitRefusesWhatItCantApply() async throws {
+        let (v, s, _) = try Self.make()
+        let editor = try v.memory("Editor", "Uses Emacs")
+        let original = try v.memory("Dump", "Uses Vim, then Helix")
+        // Two pieces changing one memory would each overwrite the other.
+        let twice = try Self.suggestion(v, .split, title: original.title, target: original.id)
+        try Self.suggestion(v, .update, title: "Editor", body: "Uses Vim", target: editor.id, groupID: twice)
+        try Self.suggestion(v, .update, title: "Editor", body: "Uses Helix", target: editor.id, groupID: twice)
+        await #expect(throws: VaultError.invalidState) { try await s.apply(suggestionID: twice, now: t0) }
+        #expect(try v.store.memory(id: editor.id)?.version == 1)
+        // Only pieces already saved: nothing to do.
+        let copies = try Self.suggestion(v, .split, title: original.title, target: original.id)
+        try Self.suggestion(v, .duplicate, title: editor.title, target: editor.id, groupID: copies)
+        await #expect(throws: VaultError.invalidState) { try await s.apply(suggestionID: copies, now: t0) }
+        #expect(try v.store.memory(id: original.id)?.status == .active)
+    }
+
     @Test func mergeSavesOneMemoryAndArchivesTheSources() async throws {
         let (v, s, _) = try Self.make()
         let a = try v.memory("Coffee", "Drinks coffee black", sensitivity: .low)
