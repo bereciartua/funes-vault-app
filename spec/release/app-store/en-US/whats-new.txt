@@ -1,7 +1,7 @@
-Two fixes.
+One fix, in the Inbox.
 
 FIXED
-• iOS no longer closes Funes in the background while the app is sending the captures that wait for your Mac. If iOS puts the app to sleep at the very moment you save a capture from the share sheet or with "Remember in Funes", it now says the capture couldn't be saved, rather than losing it.
-• A Mac you've renamed shows its new name in Settings, without pairing again.
+• Splitting a memory now applies everything its card shows. When a piece updates or removes another memory, the button reads Apply All: it makes those changes, saves any new pieces and archives the original, all together. Before, a split whose pieces only changed other memories showed "Split into 0" and couldn't be applied.
+• Each update on a split card shows the memory's old title and text above the new ones.
 
-No Mac update is needed: this version works with Funes Vault for Mac 0.6.0.
+Update Funes Vault for Mac to 0.6.3 too: it's the Mac that applies these changes.
